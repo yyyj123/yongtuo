@@ -16,7 +16,9 @@ const entrances=[{path:'/capabilities',zh:'生产能力',en:'Capabilities',descr
 <template>
 <div ref="homeMotion" class="company-home">
   <section class="company-hero" data-home-section="hero">
-    <SiteImage class="company-hero-image" :src="heroMedia.src" :alt="home.hero?.title||''" width="1920" height="1080" loading="eager" fetchpriority="high"/>
+    <!-- At narrow widths the 16:9 image must still cover a 600–760px tall hero. -->
+    <SiteImage class="company-hero-image" :src="heroMedia.src" :alt="home.hero?.title||''" width="1920" height="1080"
+      sizes="1360px 701:1200px 1201:1440px 1441:1680px 1681:1920px" loading="eager" fetchpriority="high"/>
     <div class="wrap company-hero-copy">
       <div class="hero-word" aria-hidden="true">YONGTUO</div>
       <h1>{{home.hero?.title||home.site?.company_name||'YONGTUO'}}</h1>
@@ -30,10 +32,10 @@ const entrances=[{path:'/capabilities',zh:'生产能力',en:'Capabilities',descr
 
   <section id="home-about" class="company-story" data-home-section="about">
     <div class="wrap company-collage">
-      <figure class="company-main-photo"><SiteImage :src="companyMedia.src" :alt="home.about?.title||t('公司简介','Company profile')" width="1000" height="800"/></figure>
+      <figure class="company-main-photo"><SiteImage :src="companyMedia.src" :alt="home.about?.title||t('公司简介','Company profile')" width="1000" height="800" sizes="440px 441:680px 1201:760px 1600:1000px"/></figure>
       <div class="company-introduction"><h2><span class="company-outline" aria-hidden="true">ABOUT US</span>{{home.about?.title||t('关于勇拓','About YONGTUO')}}</h2><p v-if="home.about?.subtitle" class="lead">{{home.about.subtitle}}</p><div v-if="home.about?.content" class="prose" v-html="home.about.content"/><p v-else>{{t('公司介绍正在整理，欢迎查看产品或联系我们。','Our company profile is being prepared. Browse our products or contact us.')}}</p><NuxtLink class="company-text-link" :to="link('/about')">{{t('了解公司详情','More about YONGTUO')}}<svg class="link-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></NuxtLink></div>
       <div id="home-manufacturing" class="company-machining" data-home-section="cnc"><h2>{{home.cnc?.title||t('CNC 定制加工','CNC machining')}}</h2><p v-if="home.cnc?.subtitle">{{home.cnc.subtitle}}</p><div v-if="home.cnc?.content" class="prose" v-html="home.cnc.content"/><p v-else>{{t('查看定制加工服务，沟通图纸与样品需求。','Explore machining services and discuss your drawing and sample requirements.')}}</p><NuxtLink class="company-action light-action" :to="link('/cnc-machining')">{{t('了解加工服务','Explore machining')}}<svg class="link-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></NuxtLink></div>
-      <figure class="company-detail-photo"><SiteImage :src="cncMedia.src" :alt="home.cnc?.title||t('CNC 定制加工','CNC machining')" width="1000" height="700"/></figure>
+      <figure class="company-detail-photo"><SiteImage :src="cncMedia.src" :alt="home.cnc?.title||t('CNC 定制加工','CNC machining')" width="1000" height="700" sizes="440px 441:680px 701:560px 1201:640px 1600:1000px"/></figure>
     </div>
   </section>
 

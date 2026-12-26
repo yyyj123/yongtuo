@@ -14,9 +14,22 @@ export async function useContent(endpoint:()=>string) {
         throw createError({statusCode:503,statusMessage:'Content temporarily unavailable'})
       }
     }
-    const [item,other] = await Promise.all([read(locale.value),read(locale.value==='en'?'zh-CN':'en')])
-    if(!item&&!other)throw createError({statusCode:404,statusMessage:'Page not found'})
-    return {item:cleanPublicImageCopy(item),unavailable:!item,alternateAvailable:!!other}
+    const language = locale.value
+    const alternate = language === 'en' ? 'zh-CN' : 'en'
+    let item, alternateAvailable
+    if (path.startsWith('/public/products/')) {
+      // English products are a subset of published Chinese products. The detail includes translation status.
+      item = await read(language)
+      alternateAvailable = item && typeof item.englishAvailable === 'boolean'
+        ? language === 'en' || item.englishAvailable
+        : !!(await read(alternate))
+    } else {
+      const [current, other] = await Promise.all([read(language), read(alternate)])
+      item = current
+      alternateAvailable = !!other
+    }
+    if(!item&&!alternateAvailable)throw createError({statusCode:404,statusMessage:'Page not found'})
+    return {item:cleanPublicImageCopy(item),unavailable:!item,alternateAvailable}
   })
   if(result.error.value)throw createError(result.error.value)
   watch(result.error,(error:any)=>{if(error)showError(error)})

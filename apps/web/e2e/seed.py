@@ -48,3 +48,4 @@ else:
     print('Seeded 25 published products and language/publication fixtures in the disposable database only.')
 
 sql("INSERT IGNORE INTO url_redirect(old_path,new_path,redirect_type) VALUES ('/synthetic-old','/products',301)")
+sql("UPDATE product SET english_status='AI_DRAFT' WHERE slug='synthetic-25' AND product_code='TEST-25'")
