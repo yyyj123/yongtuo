@@ -45,9 +45,8 @@ public interface ProductQueryMapper {
 
         private static String where(ResolvedProductQuery query) {
             StringBuilder sql = new StringBuilder(baseVisibility("#{query.english}"));
-            if (query.keyword() != null) sql.append(" AND p.id IN (SELECT p.id ").append(
-                    com.yongtuo.site.search.SearchMapper.FROM_AND_WHERE
-                            .replace("#{english}", "#{query.english}").replace("#{keyword}", "#{query.keyword}")).append(")");
+            if (query.keyword() != null) sql.append(' ').append(com.yongtuo.site.search.SearchMapper.KEYWORD_FILTER
+                    .replace("#{keyword}", "#{query.keyword}"));
             if (query.category() != null) sql.append(" AND c.slug = #{query.category}");
             for (int i = 0; i < query.conditions().size(); i++) {
                 ResolvedProductQuery.Condition condition = query.conditions().get(i);

@@ -14,6 +14,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.annotation.Transactional;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.mysql.MySQLContainer;
@@ -28,6 +29,7 @@ class CaseStudyServiceTest {
     }
     @Autowired JdbcTemplate jdbc;
     @Autowired MockMvc mvc;
+    @Autowired CaseStudyService service;
     long category, otherCategory, product, otherProduct;
     @BeforeEach void seed() {
         jdbc.update("DELETE FROM case_study");
@@ -62,6 +64,50 @@ class CaseStudyServiceTest {
         mvc.perform(delete("/api/v1/admin/cases/"+id).with(user("admin"))).andExpect(status().isOk());
         mvc.perform(get("/api/v1/public/cases/synthetic-case")).andExpect(status().isNotFound());
     }
+    @Test @Transactional
+    void pageLoadsRelationsInBatchesPreservingOrderAndLanguageVisibility() throws Exception {
+        mvc.perform(post("/api/v1/admin/cases").with(user("admin")).contentType("application/json")
+                .content(body("first-case", false).replace("synthetic.jpg", "b.jpg\",\"https://example.com/a.jpg")))
+                .andExpect(status().isOk());
+        mvc.perform(post("/api/v1/admin/cases").with(user("admin")).contentType("application/json")
+                .content(body("second-case", false)
+                        .replace("["+product+","+otherProduct+"]", "[]")
+                        .replace("["+category+","+otherCategory+"]", "[]")
+                        .replace("[\"https://example.com/synthetic.jpg\"]", "[]")))
+                .andExpect(status().isOk());
+        jdbc.update("UPDATE product SET english_status='AI_DRAFT' WHERE id=?", otherProduct);
+        jdbc.update("UPDATE product SET sort_order=1 WHERE id=?", product);
+
+        // The transaction keeps these counters and the repository queries on the same MySQL connection.
+        long before = selects();
+        var english = service.list(true, true, 1, 24);
+        assertThat(selects() - before).isEqualTo(4);
+        assertThat(english.total()).isEqualTo(2);
+        var second = (PublicCaseStudy) english.items().getFirst();
+        assertThat(second.slug()).isEqualTo("second-case");
+        assertThat(second.products()).isEmpty();
+        assertThat(second.categories()).isEmpty();
+        assertThat(second.imageUrls()).isEmpty();
+        var first = (PublicCaseStudy) english.items().getLast();
+        assertThat(first.products()).extracting(PublicCaseStudy.Link::id).containsExactly(product);
+        assertThat(first.categories()).hasSize(2);
+        assertThat(first.imageUrls()).containsExactly("https://example.com/b.jpg", "https://example.com/a.jpg");
+        var chinese = (PublicCaseStudy) service.list(true, false, 1, 24).items().getLast();
+        assertThat(chinese.products()).extracting(PublicCaseStudy.Link::id).containsExactly(otherProduct, product);
+
+        before = selects();
+        var admin = service.list(false, false, 1, 24);
+        assertThat(selects() - before).isEqualTo(4);
+        assertThat(((CaseAdminDetail) admin.items().getFirst()).productIds()).isEmpty();
+        assertThat(((CaseAdminDetail) admin.items().getLast()).productIds()).containsExactly(product, otherProduct);
+        assertThat(((CaseAdminDetail) admin.items().getLast()).categoryIds()).containsExactly(category, otherCategory);
+        assertThat(service.list(true, false, 2, 24).items()).isEmpty();
+    }
+
+    private long selects() {
+        return jdbc.queryForObject("SHOW SESSION STATUS LIKE 'Com_select'", (rs, row) -> rs.getLong(2));
+    }
+
     @Test void featuredLimitAndInvalidRelationsAreTransactional() throws Exception {
         for(int i=0;i<4;i++) mvc.perform(post("/api/v1/admin/cases").with(user("admin"))
                 .contentType("application/json").content(body("synthetic-featured-"+i,true))).andExpect(status().isOk());

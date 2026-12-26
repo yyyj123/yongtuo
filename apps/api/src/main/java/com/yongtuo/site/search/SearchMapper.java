@@ -8,14 +8,7 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface SearchMapper {
-    String FROM_AND_WHERE = """
-            FROM product p
-            JOIN product_category c ON c.id = p.category_id
-            WHERE p.status = 'PUBLISHED'
-              AND p.deleted_at IS NULL
-              AND c.status = 'ACTIVE'
-              AND c.deleted_at IS NULL
-              AND (#{english} = FALSE OR p.english_status = 'CONFIRMED')
+    String KEYWORD_FILTER = """
               AND (
                     LOCATE(#{keyword}, COALESCE(p.name_zh, '')) > 0
                  OR LOCATE(#{keyword}, COALESCE(p.name_en, '')) > 0
@@ -79,6 +72,16 @@ public interface SearchMapper {
               )
             """;
 
+    String FROM_AND_WHERE = """
+            FROM product p
+            JOIN product_category c ON c.id = p.category_id
+            WHERE p.status = 'PUBLISHED'
+              AND p.deleted_at IS NULL
+              AND c.status = 'ACTIVE'
+              AND c.deleted_at IS NULL
+              AND (#{english} = FALSE OR p.english_status = 'CONFIRMED')
+            """ + KEYWORD_FILTER;
+
     @Select("SELECT p.* " + FROM_AND_WHERE
             + " ORDER BY p.sort_order ASC, p.id ASC LIMIT #{limit}")
     List<Product> find(@Param("keyword") String keyword, @Param("english") boolean english,
@@ -86,4 +89,9 @@ public interface SearchMapper {
 
     @Select("SELECT COUNT(*) " + FROM_AND_WHERE)
     long count(@Param("keyword") String keyword, @Param("english") boolean english);
+
+    @Select("SELECT IF(#{english}, p.name_en, p.name_zh) AS label, p.slug, p.product_code AS productCode "
+            + FROM_AND_WHERE + " ORDER BY p.sort_order ASC, p.id ASC LIMIT #{limit}")
+    List<SearchSuggestion> suggestions(@Param("keyword") String keyword, @Param("english") boolean english,
+                                       @Param("limit") int limit);
 }

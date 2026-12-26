@@ -38,6 +38,17 @@ public class CategoryAttributeService {
         return getCategoryAttributes(categoryId, false);
     }
 
+    @Transactional(readOnly = true)
+    public List<CategoryAttributeDto> globalFilters() {
+        List<AttributeDefinition> filters = definitions.selectList(new LambdaQueryWrapper<AttributeDefinition>()
+                .eq(AttributeDefinition::getStatus, AttributeStatus.ACTIVE)
+                .eq(AttributeDefinition::getIsGlobal, true)
+                .eq(AttributeDefinition::getDefaultFilterable, true)
+                .orderByAsc(AttributeDefinition::getSortOrder, AttributeDefinition::getId));
+        var options = optionService.byAttributeIds(filters.stream().map(AttributeDefinition::getId).toList(), true);
+        return filters.stream().map(definition -> toDto(definition, null, null, options)).toList();
+    }
+
     private List<CategoryAttributeDto> getCategoryAttributes(long categoryId, boolean lockDefinitions) {
         requireActiveCategory(categoryId);
         LambdaQueryWrapper<AttributeDefinition> activeQuery = new LambdaQueryWrapper<AttributeDefinition>()
@@ -48,12 +59,14 @@ public class CategoryAttributeService {
                 .eq(CategoryAttribute::getCategoryId, categoryId));
         Map<Long, CategoryAttribute> byAttribute = new HashMap<>();
         for (CategoryAttribute binding : explicit) byAttribute.put(binding.getAttributeId(), binding);
+        List<AttributeDefinition> effective = active.stream()
+                .filter(definition -> Boolean.TRUE.equals(definition.getIsGlobal()) || byAttribute.containsKey(definition.getId()))
+                .toList();
         Map<Long, List<AdminAttributeOptionDto>> options = optionService.byAttributeIds(
-                active.stream().map(AttributeDefinition::getId).toList(), true);
+                effective.stream().map(AttributeDefinition::getId).toList(), true);
         List<CategoryAttributeDto> result = new ArrayList<>();
-        for (AttributeDefinition definition : active) {
+        for (AttributeDefinition definition : effective) {
             CategoryAttribute binding = byAttribute.get(definition.getId());
-            if (!Boolean.TRUE.equals(definition.getIsGlobal()) && binding == null) continue;
             result.add(toDto(definition, binding, categoryId, options));
         }
         result.sort(Comparator.comparingInt(CategoryAttributeDto::sortOrder)
@@ -127,7 +140,7 @@ public class CategoryAttributeService {
     }
 
     private static CategoryAttributeDto toDto(AttributeDefinition definition, CategoryAttribute binding,
-                                               long categoryId, Map<Long, List<AdminAttributeOptionDto>> options) {
+                                               Long categoryId, Map<Long, List<AdminAttributeOptionDto>> options) {
         boolean filterable = binding == null ? Boolean.TRUE.equals(definition.getDefaultFilterable()) : Boolean.TRUE.equals(binding.getIsFilterable());
         boolean required = binding == null ? Boolean.TRUE.equals(definition.getDefaultRequired()) : Boolean.TRUE.equals(binding.getIsRequired());
         boolean detail = binding != null && Boolean.TRUE.equals(binding.getShowInDetail());

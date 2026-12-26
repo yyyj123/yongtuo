@@ -21,11 +21,14 @@ public class CaseStudyService {
     public ContentPage<?> list(boolean pub,boolean en,int page,int size) {
         if(page<1||size<1||size>100) throw invalid("Invalid pagination");
         var rows=repository.list(pub,en,page,size);
-        List<?> items=pub?rows.stream().map(a->repository.publicView(a,en)).toList():rows.stream().map(repository::admin).toList();
-        long total=repository.count(pub,en); return new ContentPage<>(items,page,size,total,(total+size-1)/size);
+        List<?> items = pub ? repository.publicViews(rows, en) : repository.adminViews(rows);
+        return ContentPage.from(items, page, size, () -> repository.count(pub, en));
     }
-    public CaseAdminDetail get(long id) { return repository.admin(require(id)); }
-    public PublicCaseStudy publicDetail(String slug,boolean en) { return repository.publicView(repository.publicDetail(slug,en).orElseThrow(CaseStudyService::missing),en); }
+    public CaseAdminDetail get(long id) { return repository.adminViews(List.of(require(id))).getFirst(); }
+    public PublicCaseStudy publicDetail(String slug, boolean en) {
+        var row = repository.publicDetail(slug, en).orElseThrow(CaseStudyService::missing);
+        return repository.publicViews(List.of(row), en).getFirst();
+    }
     public List<CaseSummary> related(long productId,long categoryId,boolean en) { return repository.related(productId,categoryId,en); }
     @Transactional public CaseAdminDetail save(Long id,CaseStudyInput a) {
         repository.lockWrites();

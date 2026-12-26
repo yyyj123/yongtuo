@@ -24,23 +24,16 @@ public class SearchService {
         String keyword = normalize(rawKeyword);
         if (keyword == null) return new PublicProductPage(List.of(), 1, RESULT_LIMIT, 0, 0);
         boolean english = isEnglish(locale);
-        long total = mapper.count(keyword, english);
-        List<PublicProductDto> items = total == 0 ? List.of()
-                : mapper.find(keyword, english, RESULT_LIMIT).stream()
+        List<PublicProductDto> items = mapper.find(keyword, english, RESULT_LIMIT).stream()
                 .map(product -> PublicProductDtoFactory.summary(product, english)).toList();
-        int pages = total == 0 ? 0 : (int) ((total + RESULT_LIMIT - 1) / RESULT_LIMIT);
-        return new PublicProductPage(items, 1, RESULT_LIMIT, total, pages);
+        return PublicProductPage.from(items, 1, RESULT_LIMIT, () -> mapper.count(keyword, english));
     }
 
     @Transactional(readOnly = true)
     public List<SearchSuggestion> suggestions(String rawQuery, Locale locale) {
         String query = normalize(rawQuery);
         if (query == null) return List.of();
-        boolean english = isEnglish(locale);
-        return mapper.find(query, english, SUGGESTION_LIMIT).stream()
-                .map(product -> new SearchSuggestion(english ? product.getNameEn() : product.getNameZh(),
-                        product.getSlug(), product.getProductCode()))
-                .toList();
+        return mapper.suggestions(query, isEnglish(locale), SUGGESTION_LIMIT);
     }
 
     private static String normalize(String value) {

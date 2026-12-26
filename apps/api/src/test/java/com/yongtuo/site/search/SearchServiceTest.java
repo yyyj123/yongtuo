@@ -166,6 +166,8 @@ class SearchServiceTest {
 
     @Test
     void suggestionsAreLocalizedProductFirstAndLimitedToTen() {
+        assertThat(service.suggestions("HB-M8", Locale.ENGLISH))
+                .containsExactly(new SearchSuggestion("Hex Bolt", "hex-bolt", "YT-HB-001"));
         for (int i = 0; i < 12; i++) {
             product(activeCategory, "YT-S-" + i, "suggestion-" + i, "搜索建议" + i,
                     "Search suggestion " + i, "PUBLISHED", "CONFIRMED", 10 + i);

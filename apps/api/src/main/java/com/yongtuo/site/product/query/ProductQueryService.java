@@ -11,6 +11,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,12 +42,10 @@ public class ProductQueryService {
         String term = keyword == null || keyword.isBlank() ? null : keyword.trim();
         if (term != null && term.length() > 200) throw ProductQueryException.invalidFilter();
         ResolvedProductQuery query = resolve(filter, locale, term);
-        long total = mapper.count(query);
         boolean english = isEnglish(locale);
-        List<PublicProductDto> items = total == 0 ? List.of() : mapper.list(query).stream()
+        List<PublicProductDto> items = mapper.list(query).stream()
                 .map(product -> PublicProductDtoFactory.summary(product, english)).toList();
-        int pages = total == 0 ? 0 : (int) ((total + filter.pageSize() - 1) / filter.pageSize());
-        return new PublicProductPage(items, filter.page(), filter.pageSize(), total, pages);
+        return PublicProductPage.from(items, filter.page(), filter.pageSize(), () -> mapper.count(query));
     }
 
     @Transactional(readOnly = true)
@@ -68,14 +68,10 @@ public class ProductQueryService {
             default -> throw ProductQueryException.invalidFilter();
         };
         List<ResolvedProductQuery.Condition> conditions = new ArrayList<>();
+        Map<String, AttributeDefinition> definitions = filterableDefinitions(filter.attributes().keySet());
         for (Map.Entry<String, List<String>> entry : filter.attributes().entrySet()) {
-            if (entry.getKey() == null || entry.getValue().isEmpty() || entry.getValue().stream().anyMatch(value -> value == null)) {
-                throw ProductQueryException.invalidFilter();
-            }
-            AttributeDefinition definition = attributes.selectOne(new LambdaQueryWrapper<AttributeDefinition>()
-                    .eq(AttributeDefinition::getCode, entry.getKey())
-                    .eq(AttributeDefinition::getStatus, AttributeStatus.ACTIVE));
-            if (definition == null || !isFilterable(definition)) throw ProductQueryException.invalidFilter();
+            AttributeDefinition definition = definitions.get(entry.getKey());
+            if (definition == null) throw ProductQueryException.invalidFilter();
             boolean numeric = definition.getDataType() == AttributeDataType.NUMBER;
             boolean select = definition.getDataType() == AttributeDataType.SELECT
                     || definition.getDataType() == AttributeDataType.MULTI_SELECT;
@@ -94,10 +90,18 @@ public class ProductQueryService {
                 (long) (filter.page() - 1) * filter.pageSize(), isEnglish(locale), newest, keyword);
     }
 
-    private boolean isFilterable(AttributeDefinition definition) {
-        if (Boolean.TRUE.equals(definition.getIsGlobal()) && Boolean.TRUE.equals(definition.getDefaultFilterable())) return true;
-        return jdbc.queryForObject("SELECT COUNT(*) FROM category_attribute WHERE attribute_id = ? AND is_filterable = 1",
-                Integer.class, definition.getId()) > 0;
+    private Map<String, AttributeDefinition> filterableDefinitions(Set<String> codes) {
+        if (codes.isEmpty()) return Map.of();
+        Map<String, AttributeDefinition> definitions = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        attributes.selectList(new LambdaQueryWrapper<AttributeDefinition>()
+                .in(AttributeDefinition::getCode, codes)
+                .eq(AttributeDefinition::getStatus, AttributeStatus.ACTIVE)
+                .and(rule -> rule.eq(AttributeDefinition::getIsGlobal, true)
+                        .eq(AttributeDefinition::getDefaultFilterable, true)
+                        .or().exists("SELECT 1 FROM category_attribute ca "
+                                + "WHERE ca.attribute_id = attribute_definition.id AND ca.is_filterable = 1")))
+                .forEach(definition -> definitions.put(definition.getCode(), definition));
+        return definitions;
     }
 
     private static boolean isEnglish(Locale locale) {

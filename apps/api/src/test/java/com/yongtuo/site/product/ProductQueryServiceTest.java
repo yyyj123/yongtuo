@@ -63,6 +63,22 @@ class ProductQueryServiceTest {
             .andExpect(jsonPath("$.data[?(@.code == 'internal_note')]").isEmpty())
             .andExpect(jsonPath("$.data[?(@.code == 'local_finish')]").isEmpty());
     }
+    @Test void globalFiltersKeepActiveOptionsInOrderAndFallBackToCodesForMissingTranslations() throws Exception {
+        jdbc.update("UPDATE attribute_option SET status='INACTIVE' WHERE id=?", brass);
+        jdbc.update("UPDATE attribute_option SET label_en=NULL WHERE id=?", steel);
+        jdbc.update("UPDATE attribute_definition SET name_en=NULL WHERE id=?", diameter);
+        mvc.perform(get("/api/v1/public/product-filters").header("Accept-Language", "en"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(3))
+                .andExpect(jsonPath("$.data[0].code").value("material"))
+                .andExpect(jsonPath("$.data[0].options.length()").value(1))
+                .andExpect(jsonPath("$.data[0].options[0].label").value("steel"))
+                .andExpect(jsonPath("$.data[1].name").value("diameter"))
+                .andExpect(jsonPath("$.data[1].options").isEmpty())
+                .andExpect(jsonPath("$.data[2].options[0].label").value("Synthetic zinc"))
+                .andExpect(jsonPath("$.data[2].options[1].label").value("Synthetic black"));
+    }
+
     @Test void keywordCombinesWithCategoryAndAttributesAndCanPaginate() throws Exception {
         mvc.perform(get("/api/v1/public/products").param("keyword", "brass-10").param("category", "fasteners").param("attr.material", "steel"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
@@ -139,6 +155,16 @@ class ProductQueryServiceTest {
         assertThat(service.list(filter("fasteners", Map.of(
                 "material", List.of("steel"), "diameter", List.of("10"))), Locale.CHINESE).items())
                 .extracting(PublicProductDto::slug).containsExactly("steel-10");
+    }
+
+    @Test
+    void resolvesGlobalAndCategoryFiltersTogetherAndRejectsUnknownKeysInTheBatch() {
+        var combined = filter(null, Map.of("MATERIAL", List.of("steel"), "local_finish", List.of("polished")));
+        assertThat(service.list(combined, Locale.CHINESE, "steel").items())
+                .extracting(PublicProductDto::slug).containsExactly("steel-12");
+        var invalid = filter(null, Map.of("material", List.of("steel"), "retired", List.of("test")));
+        assertThatThrownBy(() -> service.list(invalid, Locale.CHINESE))
+                .isInstanceOf(ProductQueryException.class).extracting("code").isEqualTo(22001);
     }
 
     @Test

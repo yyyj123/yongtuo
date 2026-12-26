@@ -24,17 +24,15 @@ public class ArticleService {
     public ContentPage<?> list(boolean publicOnly, boolean en, int page, int size) {
         if (page < 1 || size < 1 || size > 100) throw invalid("Invalid pagination");
         var rows = repository.list(publicOnly, en, page, size);
-        long total = repository.count(publicOnly, en);
         java.util.List<?> items = publicOnly ? rows.stream().map(a -> PublicArticle.from(a,en)).toList() : rows;
-        return new ContentPage<>(items,page,size,total,(total+size-1)/size);
+        return ContentPage.from(items, page, size, () -> repository.count(publicOnly, en));
     }
     @Transactional(readOnly=true)
     public ContentPage<?> publicList(boolean en, int page, int size, String category) {
         if(category == null || category.isBlank()) return list(true, en, page, size);
         if(page < 1 || size < 1 || size > 100) throw invalid("Invalid pagination");
         var items = repository.publicCategoryList(en, page, size, category).stream().map(a -> PublicArticle.from(a,en)).toList();
-        long total = repository.publicCategoryCount(en, category);
-        return new ContentPage<>(items, page, size, total, (total+size-1)/size);
+        return ContentPage.from(items, page, size, () -> repository.publicCategoryCount(en, category));
     }
     public Article get(long id) { return repository.find(id).orElseThrow(ArticleService::missing); }
     public PublicArticle publicDetail(String slug, boolean en) {
