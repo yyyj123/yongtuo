@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,onMounted,reactive,ref,watch} from 'vue'
+import {computed,onBeforeUnmount,reactive,ref,watch} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import EnglishReview from '../translation/EnglishReview.vue'
 import {api} from '../auth/client'
@@ -21,9 +21,65 @@ const shared=computed<Field[]>(()=>[
  ...(kind.value==='certificates'?[{key:'isPublic',label:'公开展示',type:'checkbox'},{key:'allowDownload',label:'允许下载',type:'checkbox'}]:[])
 ])
 const textFields=computed<Field[]>(()=>[{key:(kind.value==='certificates'?'name':'title')+locale.value,label:locale.value==='Zh'?'中文标题 / 名称':'English title / name',max:200},...(['articles','cases'].includes(kind.value)?[{key:'summary'+locale.value,label:locale.value==='Zh'?'中文摘要':'English summary',type:'textarea',max:10000},{key:'seoTitle'+locale.value,label:'SEO 标题',max:200},{key:'seoDescription'+locale.value,label:'SEO 描述',type:'textarea',max:500}]:[])])
-async function load(){ready.value=false;busy.value=true;error.value='';try{Object.keys(model).forEach(k=>delete model[k]);Object.assign(model,contentDefaults(kind.value));if(route.params.id!=='new')Object.assign(model,unwrapContent(await api.get(`/${kind.value}/${route.params.id}`)));if(kind.value==='articles')categories.value=(await api.get('/article-categories')).filter((c:any)=>c.status==='ACTIVE');if(kind.value==='cases'){const [p,c]=await Promise.all([api.get('/products'),api.get('/categories/tree')]);products.value=p;categories.value=flattenCategories(c)}await draft.restore();ready.value=true}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
-async function save(status:string){if(!ready.value||!form.value?.reportValidity())return;if(status==='PUBLISHED'&&!await confirmAction('发布后符合语言及公开权限的内容将在网站显示。','发布内容','确认发布'))return;if(model.status==='PUBLISHED'&&status!=='PUBLISHED'&&!await confirmAction('此内容将从公开网站隐藏。','变更发布状态','确认保存'))return;busy.value=true;error.value='';try{const body={...model,status};const data=model.id?await api.put(`/${kind.value}/${model.id}`,body):await api.post(`/${kind.value}`,body);Object.assign(model,unwrapContent(data));draft.saved();message.value='内容已保存。';if(route.params.id==='new')await router.replace(`/${kind.value}/${model.id}`)}catch(e){error.value=(e as Error).message}finally{busy.value=false}}
-onMounted(load);watch(()=>route.fullPath,load)
+let request = 0
+onBeforeUnmount(() => { ++request })
+async function load() {
+  const version = ++request
+  const section = kind.value, id = route.params.id
+  draft.suspend()
+  ready.value = false
+  busy.value = true
+  error.value = ''
+  Object.keys(model).forEach(key => delete model[key])
+  Object.assign(model, contentDefaults(section))
+  products.value = []
+  categories.value = []
+  try {
+    const [record, options, tree] = await Promise.all([
+      id === 'new' ? undefined : api.get(`/${section}/${id}`),
+      section === 'cases' ? api.get('/products/options') : [],
+      section === 'cases' ? api.get('/categories/tree') :
+        section === 'articles' ? api.get('/article-categories') : []
+    ])
+    if (version !== request) return
+    if (record) Object.assign(model, unwrapContent(record))
+    products.value = options
+    categories.value = section === 'cases' ? flattenCategories(tree) : tree.filter((c:any) => c.status === 'ACTIVE')
+    await draft.restore()
+    if (version === request) ready.value = true
+  } catch (e) {
+    if (version === request) error.value = (e as Error).message
+  } finally {
+    if (version === request) busy.value = false
+  }
+}
+async function save(status:string) {
+  if (busy.value || !ready.value || !form.value?.reportValidity()) return
+  const version = request
+  if (status === 'PUBLISHED' && !await confirmAction('发布后符合语言及公开权限的内容将在网站显示。','发布内容','确认发布')) return
+  if (model.status === 'PUBLISHED' && status !== 'PUBLISHED' && !await confirmAction('此内容将从公开网站隐藏。','变更发布状态','确认保存')) return
+  if (version !== request || busy.value) return
+  busy.value = true
+  error.value = ''
+  message.value = ''
+  try {
+    const body = {...model, status}
+    const data = model.id ? await api.put(`/${kind.value}/${model.id}`, body) : await api.post(`/${kind.value}`, body)
+    if (version !== request) return
+    Object.assign(model, unwrapContent(data))
+    draft.saved()
+    message.value = '内容已保存。'
+    if (route.params.id === 'new') await router.replace(`/${kind.value}/${model.id}`)
+  } catch (e) {
+    if (version === request) error.value = (e as Error).message
+  } finally {
+    if (version === request) busy.value = false
+  }
+}
+watch([kind, () => route.params.id], ([section, id], [oldSection, oldId]) => {
+  if (oldSection !== section || oldId !== 'new' || String(model.id) !== id) message.value = ''
+  void load()
+}, {immediate:true})
 </script>
 <template><section><RouterLink :to="`/${kind}`">返回{{contentLabels[kind]}}</RouterLink><div class="page-heading"><h1>{{model.id?'编辑':'新增'}}{{contentLabels[kind]}}</h1><span>{{statusNames[model.status]}} · 英文{{englishNames[model.englishStatus]}}</span></div><p v-if="error" class="error" role="alert">{{error}}</p><p v-if="message" role="status">{{message}}</p><p v-if="busy" role="status">正在处理…</p><p v-if="draft.dirty.value" class="muted">有未保存的修改<span v-if="draft.lastSaved.value"> · 本机草稿 {{new Date(draft.lastSaved.value).toLocaleTimeString()}}</span></p>
 <form ref="form" @submit.prevent="save('DRAFT')"><fieldset class="form-reset" :disabled="busy||!ready"><section class="surface"><h2>公共信息</h2><FormFields :model="model" :fields="shared"/><MediaField v-model="model.coverImage" label="上传封面"/><MediaField v-if="['certificates','catalogs'].includes(kind)" v-model="model.fileUrl" label="上传 PDF 文件" pdf @media="model.mediaId=$event"/><label v-if="kind==='catalogs'" class="form-stack">PDF 地址（必填）<input v-model="model.fileUrl" type="url" required></label></section>
