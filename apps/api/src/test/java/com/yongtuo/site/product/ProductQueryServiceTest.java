@@ -79,6 +79,31 @@ class ProductQueryServiceTest {
                 .andExpect(jsonPath("$.data[2].options[1].label").value("Synthetic black"));
     }
 
+    @Test void cardViewPreservesVisibilityAndFilteringWithoutLoadingDetailFields() throws Exception {
+        jdbc.update("UPDATE product SET description_zh='详情正文', summary_zh='产品摘要' WHERE slug='steel-10'");
+        mvc.perform(get("/api/v1/public/products").param("view", "card").param("category","fasteners")
+                        .param("keyword"," steel ").param("attr.material","steel").header("Accept-Language","zh-CN"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].slug").value("steel-10"))
+                .andExpect(jsonPath("$.data.items[0].name").value("测试steel-10"))
+                .andExpect(jsonPath("$.data.items[0].secondaryName").value("Synthetic steel-10"))
+                .andExpect(jsonPath("$.data.items[0].summary").value("产品摘要"))
+                .andExpect(jsonPath("$.data.items[0].description").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.items[0].variants").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/public/products").param("category","fasteners").header("Accept-Language","zh-CN"))
+                .andExpect(jsonPath("$.data.items[0].description").value("详情正文"));
+        mvc.perform(get("/api/v1/public/products").param("view","card").param("pageSize","1").header("Accept-Language","en"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].name").value("Synthetic steel-10"))
+                .andExpect(jsonPath("$.data.items[0].secondaryName").doesNotExist());
+        jdbc.update("UPDATE product SET english_status='AI_DRAFT' WHERE slug='steel-10'");
+        mvc.perform(get("/api/v1/public/products").param("view","card").param("keyword","steel-10")
+                        .header("Accept-Language","en"))
+                .andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get("/api/v1/public/products").param("view","card").param("keyword","steel-10")
+                        .header("Accept-Language","zh-CN"))
+                .andExpect(jsonPath("$.data.items[0].secondaryName").doesNotExist());
+    }
+
     @Test void keywordCombinesWithCategoryAndAttributesAndCanPaginate() throws Exception {
         mvc.perform(get("/api/v1/public/products").param("keyword", "brass-10").param("category", "fasteners").param("attr.material", "steel"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));

@@ -53,6 +53,7 @@ Query：
 - pageSize
 - sort
 - `attr.<code>=<value>`
+- `view=card` 为可选参数。卡片列表只返回 `slug`、`name`、`secondaryName`、`summary` 和 `coverImage`。中文卡片仅在英文已确认时显示第二名称。省略该参数时保留原有完整列表结构。
 
 后端 pageSize 默认 24，最大 100。
 

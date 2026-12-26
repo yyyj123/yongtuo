@@ -5,6 +5,7 @@ import com.yongtuo.site.attribute.AttributeDataType;
 import com.yongtuo.site.attribute.AttributeDefinition;
 import com.yongtuo.site.attribute.AttributeDefinitionMapper;
 import com.yongtuo.site.attribute.AttributeStatus;
+import com.yongtuo.site.content.ContentPage;
 import com.yongtuo.site.product.Product;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -39,13 +40,17 @@ public class ProductQueryService {
 
     @Transactional(readOnly = true)
     public PublicProductPage list(ProductFilter filter, Locale locale, String keyword) {
-        String term = keyword == null || keyword.isBlank() ? null : keyword.trim();
-        if (term != null && term.length() > 200) throw ProductQueryException.invalidFilter();
-        ResolvedProductQuery query = resolve(filter, locale, term);
+        ResolvedProductQuery query = resolve(filter, locale, keyword);
         boolean english = isEnglish(locale);
         List<PublicProductDto> items = mapper.list(query).stream()
                 .map(product -> PublicProductDtoFactory.summary(product, english)).toList();
         return PublicProductPage.from(items, filter.page(), filter.pageSize(), () -> mapper.count(query));
+    }
+
+    @Transactional(readOnly = true)
+    public ContentPage<PublicProductCard> cards(ProductFilter filter, Locale locale, String keyword) {
+        ResolvedProductQuery query = resolve(filter, locale, keyword);
+        return ContentPage.from(mapper.cards(query), filter.page(), filter.pageSize(), () -> mapper.count(query));
     }
 
     @Transactional(readOnly = true)
@@ -62,6 +67,8 @@ public class ProductQueryService {
     }
 
     private ResolvedProductQuery resolve(ProductFilter filter, Locale locale, String keyword) {
+        String term = keyword == null || keyword.isBlank() ? null : keyword.trim();
+        if (term != null && term.length() > 200) throw ProductQueryException.invalidFilter();
         boolean newest = switch (filter.sort() == null ? "default" : filter.sort()) {
             case "default", "sortOrder", "sort_order" -> false;
             case "newest" -> true;
@@ -87,7 +94,7 @@ public class ProductQueryService {
                     fallbackFilterable, values));
         }
         return new ResolvedProductQuery(filter.category(), List.copyOf(conditions), filter.pageSize(),
-                (long) (filter.page() - 1) * filter.pageSize(), isEnglish(locale), newest, keyword);
+                (long) (filter.page() - 1) * filter.pageSize(), isEnglish(locale), newest, term);
     }
 
     private Map<String, AttributeDefinition> filterableDefinitions(Set<String> codes) {

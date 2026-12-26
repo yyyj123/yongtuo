@@ -4,7 +4,6 @@ import com.yongtuo.site.common.ApiResponse;
 import com.yongtuo.site.product.query.ProductFilter;
 import com.yongtuo.site.product.query.ProductQueryService;
 import com.yongtuo.site.product.query.PublicProductDto;
-import com.yongtuo.site.product.query.PublicProductPage;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -24,14 +23,16 @@ public class PublicProductController {
     public PublicProductController(ProductQueryService service) { this.service = service; }
 
     @GetMapping
-    public ApiResponse<PublicProductPage> list(@RequestParam MultiValueMap<String, String> parameters, Locale locale) {
+    public ApiResponse<?> list(@RequestParam MultiValueMap<String, String> parameters, Locale locale) {
         Map<String, List<String>> attributes = new LinkedHashMap<>();
         parameters.forEach((key, values) -> {
             if (key.startsWith("attr.")) attributes.put(key.substring(5), values);
         });
         ProductFilter filter = new ProductFilter(parameters.getFirst("category"), attributes,
                 integer(parameters.getFirst("page")), integer(parameters.getFirst("pageSize")), parameters.getFirst("sort"));
-        return ApiResponse.success(service.list(filter, locale, parameters.getFirst("keyword")));
+        String keyword = parameters.getFirst("keyword");
+        if ("card".equals(parameters.getFirst("view"))) return ApiResponse.success(service.cards(filter, locale, keyword));
+        return ApiResponse.success(service.list(filter, locale, keyword));
     }
 
     @GetMapping("/{slug}")

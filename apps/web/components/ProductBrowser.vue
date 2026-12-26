@@ -7,7 +7,7 @@ const query=computed(()=>props.categorySlug?{...route.query,category:props.categ
 const categories = inject<Ref<any[] | undefined>>('productCategories', ref([]))
 const [{data:definitions,pending:filtersPending,error:filtersError,refresh:retryFilters},{data,error,pending,refresh:retryProducts}] = await Promise.all([
   usePublic<any[]>(()=>'/public/product-filters'+(query.value.category?'?category='+encodeURIComponent(String(query.value.category)):'')),
-  usePublic<any>(()=>'/public/products?'+filterQuery(query.value))
+  usePublic<any>(()=>'/public/products?view=card&'+filterQuery(query.value))
 ])
 const draft=ref<Record<string,any>>({}),mobileOpen=ref(false),categoryChanging=ref(false)
 const hydrated=ref(false);onMounted(()=>hydrated.value=true)

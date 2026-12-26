@@ -12,6 +12,9 @@ public interface ProductQueryMapper {
     @SelectProvider(type = Sql.class, method = "list")
     List<Product> list(@Param("query") ResolvedProductQuery query);
 
+    @SelectProvider(type = Sql.class, method = "cards")
+    List<PublicProductCard> cards(@Param("query") ResolvedProductQuery query);
+
     @SelectProvider(type = Sql.class, method = "count")
     long count(@Param("query") ResolvedProductQuery query);
 
@@ -22,8 +25,19 @@ public interface ProductQueryMapper {
         private Sql() {}
 
         public static String list(Map<String, Object> parameters) {
+            return select() + page((ResolvedProductQuery) parameters.get("query"));
+        }
+
+        public static String cards(Map<String, Object> parameters) {
             ResolvedProductQuery query = (ResolvedProductQuery) parameters.get("query");
-            return select() + where(query) + (query.newest()
+            String fields = query.english()
+                    ? "p.name_en AS name, NULL AS secondary_name, p.summary_en AS summary"
+                    : "p.name_zh AS name, CASE WHEN p.english_status='CONFIRMED' THEN p.name_en END AS secondary_name, p.summary_zh AS summary";
+            return "SELECT p.slug, " + fields + ", p.cover_image" + from() + page(query);
+        }
+
+        private static String page(ResolvedProductQuery query) {
+            return where(query) + (query.newest()
                     ? " ORDER BY p.created_at DESC, p.id DESC"
                     : " ORDER BY p.sort_order ASC, p.id ASC")
                     + " LIMIT #{query.pageSize} OFFSET #{query.offset}";

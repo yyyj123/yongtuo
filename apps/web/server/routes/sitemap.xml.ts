@@ -16,7 +16,8 @@ export default defineCachedEventHandler(async event=>{
     categories(await read('categories'))
     for(const kind of ['products','cases','articles']){
       let page=1,totalPages=1
-      do {const result=await read(kind+'?page='+page+'&pageSize=100');for(const item of result.items||[])add('/'+kind+'/'+encodeURIComponent(item.slug));totalPages=result.totalPages||0;page++;if(page>10000)throw createError({statusCode:503,statusMessage:'Sitemap size limit exceeded'})}while(page<=totalPages)
+      const view = kind === 'products' ? '&view=card' : ''
+      do {const result=await read(kind+'?page='+page+'&pageSize=100'+view);for(const item of result.items||[])add('/'+kind+'/'+encodeURIComponent(item.slug));totalPages=result.totalPages||0;page++;if(page>10000)throw createError({statusCode:503,statusMessage:'Sitemap size limit exceeded'})}while(page<=totalPages)
     }
   }
   setHeader(event,'Content-Type','application/xml; charset=utf-8')
