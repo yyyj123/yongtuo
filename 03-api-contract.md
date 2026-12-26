@@ -128,12 +128,15 @@ password 请求体为 `{currentPassword, newPassword}`，新密码至少 12 字�
 ## 3. Admin Products
 
 - `GET /admin/products`
+- `GET /admin/products/page` 供管理列表分页使用，默认 `page=1`、`pageSize=24`，每页最多 100 条。可组合 `categoryId`、`status` 和 `keyword`，关键词按中英文名称和产品编号做字面匹配。按排序值、ID 升序返回 `items`、`page`、`pageSize`、`total`、`totalPages`。每项仅包含 `id`、`categoryId`、`productCode`、`nameZh`、`englishStatus`、`isFeatured`、`sortOrder` 和 `status`。
+- `GET /admin/products/counts` 返回未删除产品总数 `total`（含已下架）和其中的草稿数 `drafts`，空库两项均为 0。
+- `GET /admin/products/options` 供案例编辑器选择关联产品。按排序值、ID 升序返回所有未删除产品，每条仅含 `id`、`productCode` 和 `nameZh`。
 - `POST /admin/products`
 - `GET /admin/products/{id}`
 - `PUT /admin/products/{id}`
 - `DELETE /admin/products/{id}`
 - `POST /admin/products/{id}/duplicate`
-- `PUT /admin/products/{id}/status`
+- `PUT /admin/products/{id}/status` 仅更新发布状态。请求传入列表中的 `categoryId`、原状态 `expectedStatus` 和目标状态 `status`。若分类或原状态已变更，返回 409（业务码 20006）。发布前重新校验当前分类参数，保留原有规格 ID 和其他字段。
 - `PUT /admin/products/{id}/featured`
 - `PUT /admin/products/{id}/sort`
 
@@ -225,7 +228,7 @@ Catalogs：
 
 Home：
 
-- `GET /admin/home`
+- `GET /admin/home` 可传 `includeOptions=true`，同时返回 `options` 下的 `products`、`cases`、`articles`、`certificates`。每个选项仅有 `id` 和 `label`，仅列出未删除且已发布的内容，证书还须允许公开展示。
 - `PUT /admin/home/hero`
 - `PUT /admin/home/business`
 - `PUT /admin/home/cnc`

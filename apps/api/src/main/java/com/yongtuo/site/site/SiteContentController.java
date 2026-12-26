@@ -20,7 +20,10 @@ public class SiteContentController {
     @PutMapping("/api/v1/admin/contact") public ApiResponse<?> updateContact(@Valid @RequestBody List<@NotNull @Valid ContactInput> input) { return ApiResponse.success(contact.replace(input)); }
     @GetMapping("/api/v1/admin/site") public ApiResponse<?> siteAdmin() { return ApiResponse.success(site.admin()); }
     @PutMapping("/api/v1/admin/site") public ApiResponse<?> updateSite(@Valid @RequestBody Map<String,@NotNull @Valid ConfigValueInput> input) { return ApiResponse.success(site.update(input)); }
-    @GetMapping("/api/v1/admin/home") public ApiResponse<?> homeAdmin() { return ApiResponse.success(home.admin()); }
+    @GetMapping("/api/v1/admin/home")
+    public ApiResponse<?> homeAdmin(@RequestParam(defaultValue = "false") boolean includeOptions) {
+        return ApiResponse.success(home.admin(includeOptions));
+    }
     @PutMapping("/api/v1/admin/home/business") public ApiResponse<?> business(@Valid @RequestBody List<@NotNull @Valid BusinessEntryInput> input) { return ApiResponse.success(home.updateBusiness(input)); }
     @PutMapping("/api/v1/admin/home/featured-{kind}") public ApiResponse<?> featured(@PathVariable String kind,@RequestBody List<Long> ids) { return ApiResponse.success(home.replaceFeatured(kind,ids)); }
     @PutMapping("/api/v1/admin/home/{section}") public ApiResponse<?> section(@PathVariable String section,@Valid @RequestBody HomeSectionInput input) { return ApiResponse.success(home.updateSection(section,input)); }

@@ -20,29 +20,64 @@ public class HomeService {
     private static final Set<String> SECTIONS=Set.of("HERO","BUSINESS","CNC","CAPABILITIES","ABOUT");
     private final JdbcTemplate jdbc;private final ContactService contact;private final SiteConfigService site;
     public HomeService(JdbcTemplate jdbc,ContactService contact,SiteConfigService site) { this.jdbc=jdbc;this.contact=contact;this.site=site; }
-    public Map<String,Object> admin() {
+    @Transactional(readOnly = true)
+    public Map<String,Object> admin(boolean includeOptions) {
         Map<String,Object> result=new LinkedHashMap<>();
-        Map<String,HomeSectionInput> sections=new LinkedHashMap<>();
-        for(String code:SECTIONS) sections.put(code,sectionInput(code));
-        result.put("sections",sections);
+        result.put("sections", sectionInputs());
         result.put("business",businessAdmin());
         for(var kind:FeaturedKind.values()) result.put(kind.name(),jdbc.queryForList("SELECT resource_id FROM "+kind.relation+" ORDER BY sort_order",Long.class));
+        if (includeOptions) {
+            Map<String, List<FeaturedOption>> options = new LinkedHashMap<>();
+            for (var kind : FeaturedKind.values()) options.put(kind.name(), featuredOptions(kind));
+            result.put("options", options);
+        }
         return result;
+    }
+
+    private List<FeaturedOption> featuredOptions(FeaturedKind kind) {
+        String title = switch (kind) {
+            case products, certificates -> "name";
+            case cases, articles -> "title";
+        };
+        String order = switch (kind) {
+            case articles, cases -> "sort_order, id DESC";
+            case products, certificates -> "sort_order, id";
+        };
+        return jdbc.query("SELECT id, COALESCE(NULLIF(TRIM(" + title + "_zh), ''), " + title + "_en) AS label "
+                        + "FROM " + kind.table + " WHERE " + eligible(kind) + " ORDER BY " + order,
+                (rs, row) -> new FeaturedOption(rs.getLong("id"), rs.getString("label")));
+    }
+
+    private static String eligible(FeaturedKind kind) {
+        return "status='PUBLISHED' AND deleted_at IS NULL" + (kind == FeaturedKind.certificates ? " AND is_public=1" : "");
+    }
+
+    private Map<String, HomeSectionInput> sectionInputs() {
+        var mapper = new DataClassRowMapper<>(HomeSectionInput.class);
+        Map<String, HomeSectionInput> sections = new LinkedHashMap<>();
+        jdbc.query("SELECT * FROM home_section ORDER BY id", rs -> {
+            String code = rs.getString("section_code");
+            if (SECTIONS.contains(code)) sections.put(code, mapper.mapRow(rs, sections.size()));
+        });
+        return sections;
     }
     @Transactional(readOnly=true)
     public Map<String,Object> publicHome(boolean en) {
         Map<String,Object> result=new LinkedHashMap<>();
-        result.put("hero",section("HERO",en));result.put("business",business(en));
+        var sections = sectionInputs();
+        result.put("hero",section(sections.get("HERO"),en));result.put("business",business(en));
         result.put("categories",jdbc.query("SELECT id,slug,"+(en?"name_en":"name_zh")+" AS title,cover_image FROM product_category WHERE show_on_home=1 AND status='ACTIVE' AND deleted_at IS NULL ORDER BY sort_order,id",(row,n)->new CategoryCard(row.getLong("id"),row.getString("slug"),row.getString("title"),row.getString("cover_image"))));
         result.put("featuredProducts",featured(FeaturedKind.products,en));
-        result.put("cnc",section("CNC",en));result.put("capabilities",section("CAPABILITIES",en));
+        result.put("cnc",section(sections.get("CNC"),en));result.put("capabilities",section(sections.get("CAPABILITIES"),en));
         result.put("featuredCases",featured(FeaturedKind.cases,en));result.put("featuredCertificates",featured(FeaturedKind.certificates,en));
-        result.put("featuredArticles",featured(FeaturedKind.articles,en));result.put("about",section("ABOUT",en));
+        result.put("featuredArticles",featured(FeaturedKind.articles,en));result.put("about",section(sections.get("ABOUT"),en));
         result.put("contact",contact.publicList(en));result.put("site",site.publicConfig(en));return result;
     }
     public PublicSection section(String code,boolean en) {
-        HomeSectionInput a=sectionInput(code);
-        if(!a.enabled()||(en&&a.englishStatus()!=EnglishStatus.CONFIRMED)) return null;
+        return section(sectionInput(code), en);
+    }
+    private PublicSection section(HomeSectionInput a, boolean en) {
+        if(a==null||!a.enabled()||(en&&a.englishStatus()!=EnglishStatus.CONFIRMED)) return null;
         return new PublicSection(en?a.titleEn():a.titleZh(),en?a.subtitleEn():a.subtitleZh(),en?clean(a.contentEn()):clean(a.contentZh()),a.imageUrl());
     }
     private HomeSectionInput sectionInput(String code) {
@@ -80,8 +115,8 @@ public class HomeService {
             case articles->jdbc.queryForList("SELECT id FROM article_category ORDER BY id FOR UPDATE",Long.class);
             case certificates->jdbc.queryForList("SELECT id FROM catalog_primary_guard FOR UPDATE",Integer.class);
         }
-        for(long id:ids) if(jdbc.queryForList("SELECT id FROM "+kind.table+" WHERE id=? AND status='PUBLISHED' AND deleted_at IS NULL"
-                +(kind==FeaturedKind.certificates?" AND is_public=1":"")+" FOR UPDATE",Long.class,id).isEmpty()) throw invalid("Featured resource must be published and public");
+        for(long id:ids) if(jdbc.queryForList("SELECT id FROM "+kind.table+" WHERE id=? AND "+eligible(kind)
+                +" FOR UPDATE",Long.class,id).isEmpty()) throw invalid("Featured resource must be published and public");
         jdbc.update("DELETE FROM "+kind.relation);
         jdbc.update("UPDATE "+kind.table+" SET is_featured=0 WHERE is_featured=1");
         for(int i=0;i<ids.size();i++) {
@@ -107,6 +142,7 @@ public class HomeService {
     private void lock() { jdbc.queryForList("SELECT id FROM home_section ORDER BY id FOR UPDATE",Long.class); }
     private static BusinessException invalid(String message) { return new BusinessException(34003,message,HttpStatus.BAD_REQUEST); }
     public record PublicSection(String title,String subtitle,String content,String imageUrl) { }
+    public record FeaturedOption(long id, String label) { }
     public record PublicBusiness(String code,String title,String content,String imageUrl,String linkPath) { }
     public record HomeCard(long id,String slug,String title,String coverImage,String summary,String downloadUrl) { }
     public record CategoryCard(long id,String slug,String title,String coverImage) { }

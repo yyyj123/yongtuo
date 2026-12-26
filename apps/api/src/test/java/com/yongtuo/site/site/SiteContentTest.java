@@ -32,6 +32,30 @@ class SiteContentTest {
                     .andExpect(status().isOk()).andExpect(jsonPath("$.data.contact[0].value").value(email));
         }
     }
+    @Test @org.springframework.transaction.annotation.Transactional
+    void optionalFeaturedChoicesAreCompactAndFollowPublishingPermissions() throws Exception {
+        jdbc.update("""
+                INSERT INTO case_study(slug,title_zh,title_en,status) VALUES
+                ('selected-case',NULL,'Visible case','PUBLISHED'),('draft-case','草稿',NULL,'DRAFT')
+                """);
+        jdbc.update("""
+                INSERT INTO certificate(type,name_zh,is_public,status) VALUES
+                ('test','公开证书',1,'PUBLISHED'), ('test','私有证书',0,'PUBLISHED')
+                """);
+        mvc.perform(get("/api/v1/admin/home").with(user("admin")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.options").doesNotExist());
+        mvc.perform(get("/api/v1/admin/home").with(user("admin")).param("includeOptions","true"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.sections.length()").value(5))
+                .andExpect(jsonPath("$.data.options.cases.length()").value(1))
+                .andExpect(jsonPath("$.data.options.cases[0].length()").value(2))
+                .andExpect(jsonPath("$.data.options.cases[0].label").value("Visible case"))
+                .andExpect(jsonPath("$.data.options.certificates.length()").value(1))
+                .andExpect(jsonPath("$.data.options.certificates[0].label").value("公开证书"))
+                .andExpect(jsonPath("$.data.options.products").isArray())
+                .andExpect(jsonPath("$.data.options.articles").isArray());
+    }
+
     @Test void fixedStructureAndFeaturedCountsAreEnforced() throws Exception {
         for(String kind:new String[]{"products","cases","certificates","articles"}) {
             String ids=kind.equals("products")?"[1,2,3,4,5,6,7,8,9]":kind.equals("articles")?"[1,2]":"[1,2,3,4,5]";
