@@ -69,10 +69,7 @@ const entrances=[{path:'/capabilities',zh:'生产能力',en:'Capabilities',descr
 @keyframes hero-letter-reveal{from{clip-path:inset(0 100% 0 0);transform:translateX(-18px)}to{clip-path:inset(0);transform:translateX(0)}}
 @keyframes hero-copy-reveal{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
 @media(max-width:700px){[data-reveal]{transition-duration:.6s;transition-delay:0ms}.company-hero-image{transform:scale(1.04)}}
-@media(min-width:1101px){
- .company-home[data-motion-ready] [data-reveal]{opacity:var(--scroll-reveal-opacity,1);transform:translateY(var(--scroll-reveal-y,0px));transition:none}
- .company-home[data-motion-ready] [data-reveal="image"]{opacity:1;clip-path:inset(0 var(--scroll-reveal-clip,0%) 0 0)}
-}
+[data-reveal]:focus-within{opacity:1;transform:none;clip-path:none;transition:none}
 @media(prefers-reduced-motion:reduce){[data-reveal],.company-hero-image{transform:none!important;clip-path:none!important;opacity:1!important;transition:none!important}.company-hero-copy>*{animation:none!important}}
 @media print{[data-reveal]{transform:none!important;clip-path:none!important;opacity:1!important}}
 </style>

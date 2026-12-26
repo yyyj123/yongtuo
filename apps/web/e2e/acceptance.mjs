@@ -23,6 +23,13 @@ for(const channel of channels){
         await page.getByRole('button',{name:path.startsWith('/en')?'Search products':'搜索产品',exact:true}).waitFor({state:'visible'})
         await page.waitForFunction(()=>!document.querySelector('button[aria-label="搜索产品"],button[aria-label="Search products"]')?.disabled)
         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),`${channel} ${width} ${path}: body overflow`)
+        if(path==='/'||path==='/en/'){
+          assert.equal(await page.getByRole('main').count(),1)
+          await page.getByRole('button',{name:/page top/i}).waitFor({state:'attached'})
+        }
+        if(path==='/products'){
+          assert.equal(await page.getByRole('heading',{name:'产品列表',level:2}).count(),1)
+        }
         if(path==='/'){
           const hero=page.locator('img.company-hero-image')
           await hero.evaluate(image=>image.decode())
@@ -33,6 +40,22 @@ for(const channel of channels){
         count++
       }
     }
+    await page.setViewportSize({width:1440,height:900})
+    await go(base+'/')
+    await page.locator('.company-home[data-motion-ready]').waitFor()
+    const service=page.locator('.company-service-links a').first()
+    await service.evaluate(el=>window.scrollBy({top:el.getBoundingClientRect().top-window.innerHeight*.63,behavior:'instant'}))
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('.company-service-links a')).opacity==='1')
+    const news=page.locator('.company-news-heading a').first()
+    await news.focus()
+    assert.equal(await news.evaluate(el=>getComputedStyle(el.parentElement).opacity),'1','focused links are immediately readable')
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('[data-reveal]')).every(el=>{
+      const style=getComputedStyle(el)
+      return style.opacity==='1'&&style.transform==='none'&&style.transitionDuration==='0s'
+    }))
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    count++
     await page.setViewportSize({width:1440,height:1000});await go(base+'/products')
     await page.getByLabel('产品分类',{exact:true}).selectOption('synthetic-parts')
     await page.getByLabel('测试材质',{exact:true}).selectOption('steel');await page.getByLabel('测试直径',{exact:true}).fill('10')
