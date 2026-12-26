@@ -1,6 +1,6 @@
-import 'element-plus/theme-chalk/el-message-box.css'
 import { createApp } from 'vue'
-import { ElButton, ElInput } from 'element-plus'
+import { ElButton } from 'element-plus/es/components/button/index'
+import { ElInput } from 'element-plus/es/components/input/index'
 import 'element-plus/es/components/base/style/css'
 import 'element-plus/es/components/button/style/css'
 import 'element-plus/es/components/input/style/css'

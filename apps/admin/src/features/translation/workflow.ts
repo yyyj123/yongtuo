@@ -1,5 +1,8 @@
+import { englishNames } from '../products/model'
 const fieldMap:Record<string,string[]>={PRODUCT:['name','summary','description'],ARTICLE:['title','summary','content'],CASE:['title','summary','content','application_scene','requirement','solution'],CERTIFICATE:['name','description'],CATALOG:['title'],HOME_SECTION:['title','subtitle','content'],SITE_CONFIG:['value']}
-export function englishBadge(status:string){return ({EMPTY:'未填写',AI_DRAFT:'待确认',CONFIRMED:'已确认'} as Record<string,string>)[status]||'未填写'}
+export function englishBadge(status:string){
+ return status === 'AI_DRAFT' ? englishNames.AI_DRAFT + ' · 待确认' : englishNames[status] || englishNames.EMPTY
+}
 export function englishFields(type:string,model:Record<string,any>,locale:'Zh'|'En'){
  return Object.fromEntries((fieldMap[type]||[]).map(k=>[k,model[k.replace(/_([a-z])/g,(_,c)=>c.toUpperCase())+locale]]).filter(([,v])=>typeof v==='string'&&v.trim())) as Record<string,string>
 }
