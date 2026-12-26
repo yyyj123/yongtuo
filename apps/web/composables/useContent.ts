@@ -4,8 +4,17 @@ export async function useContent(endpoint:()=>string) {
   const key=computed(()=>endpoint()+':'+locale.value)
   const result=await useAsyncData(key,async()=>{
     const baseURL=import.meta.server?config.apiInternal:config.public.apiBase
-    async function read(language:string){try{const item=(await $fetch<any>(endpoint(),{baseURL,headers:{'Accept-Language':language}})).data;return endpoint().startsWith('/public/categories/')&&!item?.name?.trim()?null:item}catch(error:any){if(error.statusCode===404||error.response?.status===404)return null;throw createError({statusCode:503,statusMessage:'Content temporarily unavailable'})}}
-    const item=await read(locale.value),other=await read(locale.value==='en'?'zh-CN':'en')
+    const path = endpoint()
+    async function read(language:string) {
+      try {
+        const {data} = await $fetch<any>(path, {baseURL, headers:{'Accept-Language':language}})
+        return path.startsWith('/public/categories/') && !data?.name?.trim() ? null : data
+      } catch(error:any) {
+        if(error.statusCode===404 || error.response?.status===404) return null
+        throw createError({statusCode:503,statusMessage:'Content temporarily unavailable'})
+      }
+    }
+    const [item,other] = await Promise.all([read(locale.value),read(locale.value==='en'?'zh-CN':'en')])
     if(!item&&!other)throw createError({statusCode:404,statusMessage:'Page not found'})
     return {item:cleanPublicImageCopy(item),unavailable:!item,alternateAvailable:!!other}
   })

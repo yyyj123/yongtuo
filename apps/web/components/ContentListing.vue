@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import {safeUrl} from '../utils/site'
 const props=defineProps<{kind:string;zh:string;en:string}>(),route=useRoute(),{t,link}=useLocale()
-const {data,error}=await usePublic<any>(()=>'/public/'+props.kind+'?page='+encodeURIComponent(String(route.query.page||1))+'&pageSize=24'+(route.query.category?'&category='+encodeURIComponent(String(route.query.category)):''))
-const {data:categories}=await usePublic<any[]>('/public/article-categories')
+const [{data,error}, articleCategories] = await Promise.all([
+  usePublic<any>(()=>'/public/'+props.kind+'?page='+encodeURIComponent(String(route.query.page||1))+'&pageSize=24'+(route.query.category?'&category='+encodeURIComponent(String(route.query.category)):'')),
+  props.kind === 'articles' ? usePublic<any[]>('/public/article-categories') : null
+])
+const categories = articleCategories?.data
 const items=computed(()=>Array.isArray(data.value)?data.value:data.value?.items||[])
 usePageSeo(()=>({title:t(props.zh,props.en)+' | YONGTUO',description:t(props.zh,props.en)}))
 </script>

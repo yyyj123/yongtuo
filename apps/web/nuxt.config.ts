@@ -2,6 +2,8 @@ import { defineNuxtConfig } from 'nuxt/config'
 
 export default defineNuxtConfig({
   ssr: true,
+  // All routes use live SSR data. No prerendered payloads need to be discovered on navigation.
+  experimental: { payloadExtraction: false },
   modules: ['@nuxt/image'],
   image: {domains:(process.env.NUXT_IMAGE_DOMAINS||'').split(',').map(s=>s.trim()).filter(Boolean)},
   hooks: {'pages:extend'(pages){const localize=(page:any,root=true):any=>({...page,name:page.name?'en-'+page.name:undefined,path:root?'/en'+(page.path==='/'?'/':page.path):page.path,alias:[],children:page.children?.map((child:any)=>localize(child,false))});pages.push(...pages.map(page=>localize(page))) }},
