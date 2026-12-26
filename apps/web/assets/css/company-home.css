@@ -81,7 +81,8 @@
 .company-category-track h3{font-size:18px;margin:12px 0 0}
 .company-category-controls{display:flex;justify-content:end;gap:10px;margin-top:12px}
 .company-category-controls button{width:44px;height:44px;border:1px solid #819da9;background:none;color:var(--company-ink);font-size:20px}
-.company-category-controls button:hover{background:#d6e0e4}
+.company-category-controls button[aria-disabled=true]{opacity:.45;cursor:default}
+.company-category-controls button[aria-disabled=false]:hover{background:#d6e0e4}
 .company-products-empty{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:36px}
 .company-products-empty img{width:100%;height:auto;max-height:310px;object-fit:contain}
 .company-products-empty figcaption{font-size:12px;margin-top:10px}

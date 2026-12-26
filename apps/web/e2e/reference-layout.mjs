@@ -16,7 +16,18 @@ for(const [name,type,options] of [['Chrome',chromium,{channel:'chrome'}],['Edge'
    assert.equal(await page.locator('.company-home').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(231, 236, 238)');
    const search=page.locator('.header-tools .icon-button');await search.click();await page.locator('dialog[open]').waitFor();await page.keyboard.press('Escape');assert.equal(await page.locator('dialog[open]').count(),0);
    if(width<=1100){await page.locator('.mobile-only .nav-trigger').click();await page.locator('.mobile-primary').waitFor();await page.keyboard.press('Escape');}else{await page.locator('.main-nav .nav-trigger').click();await page.locator('.mega-menu').waitFor();await page.keyboard.press('Escape');}
-   await page.locator('.page-top').click();await page.waitForFunction(()=>window.scrollY<5);const track=page.locator('.company-category-track');if(await track.count()){await track.scrollIntoViewIfNeeded();const before=await track.evaluate(e=>e.scrollLeft);await page.locator('.company-category-controls button').last().click();await page.waitForTimeout(450);const canScroll=await track.evaluate(e=>e.scrollWidth>e.clientWidth);if(canScroll)assert.ok(await track.evaluate(e=>e.scrollLeft)>before);}
+   await page.locator('.page-top').click();await page.waitForFunction(()=>window.scrollY<5);
+   const track=page.locator('.company-category-track');
+   if(await track.count()){
+    await track.scrollIntoViewIfNeeded();
+    const canScroll=await track.evaluate(e=>e.scrollWidth>e.clientWidth+1);
+    const buttons=page.locator('.company-category-controls button');
+    if(canScroll){
+      const before=await track.evaluate(e=>e.scrollLeft);
+      await buttons.last().click();
+      await page.waitForFunction(left=>document.querySelector('.company-category-track').scrollLeft>left,before);
+    }else assert.equal(await buttons.count(),0);
+   }
    await page.locator('.locale-link').click();await page.waitForURL(url=>url.pathname===(prefix?'/':'/en/'));await page.waitForFunction(expected=>document.documentElement.lang===expected,prefix?'zh-CN':'en');await page.waitForLoadState('networkidle');assert.equal(new URL(page.url()).pathname,prefix?'/':'/en/');
    results.push({browser:name,width,locale:prefix?'en':'zh',passed:true});
   }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,ref} from 'vue'
+import {computed,ref,watch} from 'vue'
 import {homeMedia} from '../utils/home-media'
 import {localPath,safeUrl} from '../utils/site'
 const props=defineProps<{home:Record<string,any>;locale:string}>()
@@ -10,7 +10,28 @@ const companyMedia=computed(()=>homeMedia(props.home.about?.imageUrl||props.home
 const cncMedia=computed(()=>homeMedia(props.home.cnc?.imageUrl,'machining'))
 const categoryTrack=ref<HTMLElement>()
 const homeMotion=useHomeMotion()
-function slide(direction:number){const track=categoryTrack.value;if(track)track.scrollBy({left:direction*track.clientWidth,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})}
+const canGoBack = ref(false), canGoForward = ref(false)
+function updateCategoryControls() {
+  const track = categoryTrack.value
+  canGoBack.value = !!track && track.scrollLeft > 1
+  canGoForward.value = !!track && track.scrollLeft + track.clientWidth < track.scrollWidth - 1
+}
+watch([categoryTrack, categories], ([track], _, onCleanup) => {
+  updateCategoryControls()
+  if (!track) return
+  const observer = new ResizeObserver(updateCategoryControls)
+  observer.observe(track)
+  onCleanup(() => observer.disconnect())
+}, {flush:'post'})
+function slide(direction: -1 | 1) {
+  const track = categoryTrack.value
+  // A second keyboard activation can arrive before the previous scroll event.
+  updateCategoryControls()
+  if (!track || !(direction < 0 ? canGoBack.value : canGoForward.value)) return
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  track.scrollBy({left:direction * track.clientWidth, behavior:reduced ? 'instant' : 'smooth'})
+  updateCategoryControls()
+}
 const entrances=[{path:'/capabilities',zh:'生产能力',en:'Capabilities',descriptionZh:'了解加工设备与制造工艺',descriptionEn:'Explore equipment and machining processes'},{path:'/cases',zh:'应用案例',en:'Applications',descriptionZh:'查看产品应用与案例资料',descriptionEn:'Browse product applications and case information'},{path:'/certificates',zh:'资质与质量',en:'Quality',descriptionZh:'查阅已公开的质量与资质资料',descriptionEn:'View published quality information and certificates'}]
 </script>
 <template>
@@ -46,7 +67,19 @@ const entrances=[{path:'/capabilities',zh:'生产能力',en:'Capabilities',descr
 
   <section id="home-products" class="company-products" data-home-section="products"><div class="wrap">
     <div class="company-section-heading"><h2>{{t('产品中心','Products')}}<span aria-hidden="true">PRODUCTS</span></h2><NuxtLink class="company-text-link" :to="link('/products')">{{t('查看全部产品','All products')}}<svg class="link-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></NuxtLink></div>
-    <div v-if="categories.length" class="company-categories"><div ref="categoryTrack" class="company-category-track" tabindex="0" :aria-label="t('产品分类，可横向滚动','Product categories, scroll horizontally')"><NuxtLink v-for="c in categories" :key="c.slug" :to="link('/categories/'+c.slug)"><SiteImage v-if="safeUrl(c.coverImage)" :src="c.coverImage" :alt="c.name||c.title" width="400" height="300"/><h3>{{c.name||c.title}}</h3></NuxtLink></div></div>
+    <div v-if="categories.length" class="company-categories">
+      <div ref="categoryTrack" class="company-category-track" role="group" tabindex="0"
+        :aria-label="t('产品分类','Product categories')" @scroll.passive="updateCategoryControls">
+        <NuxtLink v-for="c in categories" :key="c.slug" :to="link('/categories/'+c.slug)">
+          <SiteImage v-if="safeUrl(c.coverImage)" :src="c.coverImage" alt="" width="400" height="300"/>
+          <h3>{{c.name||c.title}}</h3>
+        </NuxtLink>
+      </div>
+      <div v-if="canGoBack || canGoForward" class="company-category-controls">
+        <button type="button" :aria-label="t('上一组分类','Previous categories')" :aria-disabled="!canGoBack" @click="slide(-1)">←</button>
+        <button type="button" :aria-label="t('下一组分类','Next categories')" :aria-disabled="!canGoForward" @click="slide(1)">→</button>
+      </div>
+    </div>
     <div v-if="home.featuredProducts?.length" class="company-product-grid"><NuxtLink v-for="p in home.featuredProducts.slice(0,8)" :key="p.slug" :to="link('/products/'+p.slug)" class="company-product"><div class="company-product-image"><SiteImage v-if="safeUrl(p.coverImage)" :src="p.coverImage" :alt="p.name||p.title" width="600" height="450"/><span v-else>{{t('暂无产品图片','Image unavailable')}}</span></div><div class="company-product-info"><h3>{{p.name||p.title}}</h3><p v-if="p.summary">{{p.summary}}</p><span class="company-product-detail">{{t('查看产品','View product')}}<svg class="link-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></span></div></NuxtLink></div>
     <div v-else-if="!categories.length" class="company-products-empty"><figure><SiteImage src="/images/ai-preview/products.png" :alt="t('五金产品组合','Hardware product assortment')" width="1200" height="900"/></figure><p>{{t('产品资料正在整理，欢迎与我们沟通您的需求。','Product information is being prepared. Contact us to discuss your requirements.')}}</p></div>
   </div></section>
