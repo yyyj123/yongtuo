@@ -4,8 +4,13 @@ import { onMounted, ref } from 'vue'
 import { api } from '../features/auth/client'
 const counts = ref<number[] | null>(null), recent = ref<any[]>([]), error = ref(''), busy = ref(false)
 async function load() { busy.value=true; error.value=''; try {
- const [products,articles,cases,logs] = await Promise.all([api.get('/products'),api.get('/articles?pageSize=1'),api.get('/cases?pageSize=1'),api.get('/operation-logs?pageSize=5')])
- counts.value=[products.length,products.filter((p:any)=>p.status==='DRAFT').length,articles.total,cases.total]; recent.value=logs.items
+ const [products,articles,cases,logs] = await Promise.all([
+   api.get<{total:number; drafts:number}>('/products/counts'),
+   api.get('/articles?pageSize=1'),
+   api.get('/cases?pageSize=1'),
+   api.get('/operation-logs?pageSize=5')
+ ])
+ counts.value=[products.total,products.drafts,articles.total,cases.total]; recent.value=logs.items
 } catch(e) {error.value=(e as Error).message} finally {busy.value=false} }
 onMounted(load)
 </script>

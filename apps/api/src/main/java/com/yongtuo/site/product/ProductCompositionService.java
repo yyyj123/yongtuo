@@ -72,6 +72,20 @@ public class ProductCompositionService {
         return assembler.assemble(productId, categoryId);
     }
 
+    /** Recheck current category rules at publication without replacing any saved values or variant IDs. */
+    public void validateStored(long productId, long categoryId) {
+        CompositionDto stored = assemble(productId, categoryId);
+        var attributes = stored.attributes().stream().map(a -> new AdminProductAttributeRequest(
+                a.attributeId(), a.valueZh(), a.valueEn(), a.numericValue(), a.optionId(),
+                a.optionId() == null ? a.optionIds() : List.of(), a.sortOrder())).toList();
+        var variants = stored.variants().stream().map(v -> new AdminProductVariantRequest(
+                v.variantCode(), v.nameZh(), v.nameEn(), v.sortOrder(), v.status(),
+                v.values().stream().map(a -> new AdminProductVariantValueRequest(
+                        a.attributeId(), a.valueZh(), a.valueEn(), a.numericValue(), a.optionId(),
+                        a.optionId() == null ? a.optionIds() : List.of())).toList())).toList();
+        validator.validate(categoryId, attributes, variants);
+    }
+
     private void insertProductValue(long productId, AdminProductAttributeRequest input, Long optionId) {
         ProductAttributeValue value = new ProductAttributeValue();
         value.setProductId(productId);

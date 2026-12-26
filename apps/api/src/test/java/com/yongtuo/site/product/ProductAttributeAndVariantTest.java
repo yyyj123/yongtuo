@@ -109,6 +109,24 @@ class ProductAttributeAndVariantTest {
                 Integer.class, created.id())).isEqualTo(3);
     }
 
+    @Test void publishingChecksCurrentRulesAndPreservesVariantIds() {
+        long category = category("status-category");
+        var material = attribute("status-material", AttributeDataType.TEXT, false, false, false, List.of());
+        bindings.replaceCategoryBindings(category, List.of(binding(material, false, true, 0)));
+        var created = products.create(request(category, List.of(), List.of(variantText("STA-1", "steel", material.id()))));
+        products.changeStatus(created.id(), new AdminProductStatusRequest(category, ProductStatus.DRAFT, ProductStatus.PUBLISHED));
+        products.changeStatus(created.id(), new AdminProductStatusRequest(category, ProductStatus.PUBLISHED, ProductStatus.OFFLINE));
+        assertThat(products.getAdminById(created.id()).orElseThrow().variants()).isEqualTo(created.variants());
+
+        var extra = attribute("status-required", AttributeDataType.TEXT, false, false, false, List.of());
+        bindings.replaceCategoryBindings(category,
+                List.of(binding(material, false, true, 0), binding(extra, false, true, 1)));
+        assertThatThrownBy(() -> products.changeStatus(created.id(),
+                new AdminProductStatusRequest(category, ProductStatus.OFFLINE, ProductStatus.PUBLISHED)))
+                .isInstanceOf(ProductBusinessException.class).extracting("code").isEqualTo(20005);
+        assertThat(products.getAdminById(created.id()).orElseThrow().status()).isEqualTo(ProductStatus.OFFLINE);
+    }
+
     @Test void invalidVariantRollsBackProductAndComposition() {
         long category = category("synthetic-rollback-category");
         AdminAttributeDto material = attribute("rollback-material", AttributeDataType.TEXT, true, false, true, List.of());

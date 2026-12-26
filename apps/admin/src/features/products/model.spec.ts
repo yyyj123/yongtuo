@@ -1,15 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { selectProducts, statusPayload } from './model'
+import { productListUrl, statusPayload } from './model'
 describe('product management', () => {
- const rows=Array.from({length:27},(_,i)=>({id:i,nameZh:`测试产品${i}`,productCode:`TEST-${i}`,categoryId:i<25?1:2,status:i===0?'DRAFT':'PUBLISHED'}))
- it('combines search, category and publication filters before pagination',()=>{
-  expect(selectProducts(rows,{keyword:'TEST-0',category:'1',status:'DRAFT',page:1}).total).toBe(1)
-  expect(selectProducts(rows,{keyword:'',category:'1',status:'',page:2}).items).toHaveLength(1)
-  expect(selectProducts(rows,{keyword:'missing',category:'',status:'',page:1}).items).toHaveLength(0)
+ it('sends the current page and only the active filters, preserving literal search terms',()=>{
+  const url = productListUrl(2, {keyword:' M4 & 5% ',category:'1',status:'DRAFT'})
+  expect(url).toBe('/products/page?page=2&pageSize=24&keyword=M4+%26+5%25&categoryId=1&status=DRAFT')
+  expect(productListUrl(1,{keyword:'  ',category:'',status:''})).toBe('/products/page?page=1&pageSize=24')
  })
- it('preserves detail attributes and variants when changing status',()=>{
-  const detail={id:7,attributes:[{attributeId:4,optionIds:[2,3]}],variants:[{variantCode:'T'}],status:'DRAFT'}
-  const updated=statusPayload(detail,'PUBLISHED')
-  expect(updated.attributes).toEqual(detail.attributes);expect(updated.variants).toEqual(detail.variants);expect(updated.status).toBe('PUBLISHED')
+ it('sends a guarded status change without resubmitting stale detail fields',()=>{
+  const row={categoryId:7,variants:[{variantCode:'T'}],status:'DRAFT' as const}
+  expect(statusPayload(row)).toEqual({categoryId:7,expectedStatus:'DRAFT',status:'PUBLISHED'})
+  expect(statusPayload({categoryId:7,status:'PUBLISHED'}).status).toBe('OFFLINE')
  })
 })

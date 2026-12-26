@@ -106,6 +106,92 @@ class ProductCrudServiceTest {
     }
 
     @Test
+    void dashboardCountsExcludeDeletedProductsAndIncludeOfflineProductsInTotal() throws Exception {
+        assertThat(service.getAdminCounts()).isEqualTo(new ProductCounts(0, 0));
+        long categoryId = category().id();
+        for (ProductStatus status : ProductStatus.values()) {
+            service.create(request(categoryId, "YT-" + status, "item-" + status.name().toLowerCase(Locale.ROOT),
+                    "统计样品", "Sample", status, EnglishStatus.EMPTY));
+        }
+        ProductDto deleted = service.create(request(categoryId, "YT-DELETED", "deleted", "待删除", "Deleted"));
+        service.softDelete(deleted.id());
+
+        mvc.perform(get("/api/v1/admin/products/counts").with(user("synthetic-admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(3))
+                .andExpect(jsonPath("$.data.drafts").value(1));
+    }
+
+    @Test
+    void caseEditorOptionsIncludeAllLiveProductsInListOrderButOnlyThreeFields() throws Exception {
+        long category = category().id();
+        var first = service.create(request(category, "OPTION-A", "option-a", "样品甲", "First"));
+        var second = service.create(request(category, "OPTION-B", "option-b", "样品乙", "Second",
+                ProductStatus.OFFLINE, EnglishStatus.EMPTY));
+        service.softDelete(service.create(request(category, "OPTION-X", "option-x", "已删除", "Deleted")).id());
+        mvc.perform(get("/api/v1/admin/products/options").with(user("admin")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].length()").value(3))
+                .andExpect(jsonPath("$.data[0].id").value(first.id()))
+                .andExpect(jsonPath("$.data[0].productCode").value("OPTION-A"))
+                .andExpect(jsonPath("$.data[0].nameZh").value("样品甲"))
+                .andExpect(jsonPath("$.data[1].id").value(second.id()));
+    }
+
+    @Test
+    void adminPageFiltersBeforePagingAndDoesNotSendProductBodies() throws Exception {
+        long category = category().id();
+        service.create(request(category, "SAMPLE-A", "sample-a", "样品甲", "Bolt 100%"));
+        service.create(request(category, "SAMPLE-B", "sample-b", "样品乙", "Bolt 200"));
+        service.create(request(category, "SAMPLE-C", "sample-c", "样品丙", "Bolt 300",
+                ProductStatus.PUBLISHED, EnglishStatus.CONFIRMED));
+        service.create(request(category().id(), "SAMPLE-D", "sample-d", "其他分类", "Bolt 400"));
+        service.softDelete(service.create(request(category, "SAMPLE-X", "sample-x", "已删除", "Bolt 500")).id());
+
+        mvc.perform(get("/api/v1/admin/products/page").with(user("admin"))
+                        .param("keyword", " bOlT ").param("categoryId", String.valueOf(category)).param("status", "DRAFT")
+                        .param("pageSize", "1").param("page", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.items.length()").value(1))
+                .andExpect(jsonPath("$.data.items[0].productCode").value("SAMPLE-B"))
+                .andExpect(jsonPath("$.data.items[0].isFeatured").value(false))
+                .andExpect(jsonPath("$.data.items[0].descriptionZh").doesNotExist());
+        assertThat(service.getAdminPage(1, 24, null, null, "%").total()).isOne();
+        assertThat(service.getAdminPage(1, 24, null, null, "样品").total()).isEqualTo(3);
+        assertThat(service.getAdminPage(1, 24, null, null, "sample-d").total()).isOne();
+        var beyondLast = service.getAdminPage(3, 3, null, null, null);
+        assertThat(beyondLast.items()).isEmpty();
+        assertThat(beyondLast.total()).isEqualTo(4);
+        assertThat(beyondLast.totalPages()).isEqualTo(2);
+        mvc.perform(get("/api/v1/admin/products/page").with(user("admin")).param("pageSize", "101"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void statusEndpointRejectsStaleRowsAndKeepsNewerDetails() throws Exception {
+        long category = category().id();
+        ProductDto original = service.create(request(category, "YT-STATUS", "status-test", "原名", "Original"));
+        service.update(original.id(), updateRequest(category, original.productCode(), original.slug()));
+        String json = """
+                {"status":"PUBLISHED","expectedStatus":"DRAFT","categoryId":%d}
+                """;
+        String route = "/api/v1/admin/products/{id}/status";
+        mvc.perform(put(route, original.id()).with(user("admin")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.formatted(category().id())))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value(20006));
+        mvc.perform(put(route, original.id()).with(user("admin")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.formatted(category)))
+                .andExpect(status().isOk());
+        assertThat(service.getPublicBySlug(original.slug(), Locale.CHINESE).orElseThrow().nameZh()).isEqualTo("更新");
+        mvc.perform(put(route, original.id()).with(user("admin")).contentType(MediaType.APPLICATION_JSON)
+                        .content(json.formatted(category)))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
     void softDeleteHidesFromAdminAndPublicReads() {
         long categoryId = category().id();
         ProductDto product = service.create(request(categoryId, "YT-RED-003", "red-anchor-3", "可删除", "Deletable"));

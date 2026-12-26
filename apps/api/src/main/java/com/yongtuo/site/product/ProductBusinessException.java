@@ -31,4 +31,8 @@ public final class ProductBusinessException extends BusinessException {
     static ProductBusinessException compositionViolation() {
         return new ProductBusinessException(20005, "Product attributes or variants are invalid", HttpStatus.BAD_REQUEST);
     }
+
+    static ProductBusinessException staleStatus() {
+        return new ProductBusinessException(20006, "Product category or status has changed", HttpStatus.CONFLICT);
+    }
 }

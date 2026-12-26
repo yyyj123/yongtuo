@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.yongtuo.site.category.CategoryService;
 import com.yongtuo.site.category.CategoryBusinessException;
+import com.yongtuo.site.content.ContentPage;
+import com.yongtuo.site.product.query.ProductQueryException;
 import com.yongtuo.site.site.UrlRedirectService;
 import java.util.List;
 import java.util.Locale;
@@ -81,6 +83,44 @@ public class ProductService {
         redirects.recordProductSlugChange(previous.getSlug(), request.slug(),
                 publicBeforeAndAfter, englishBeforeAndAfter);
         return toDto(updated, composition.assemble(updated.getId(), request.categoryId()));
+    }
+
+    @Transactional
+    public void changeStatus(long id, AdminProductStatusRequest request) {
+        // Match update() lock order. A stale list row must never publish a product in a different category.
+        requireCategory(request.categoryId());
+        Product product = requireLiveForUpdate(id);
+        if (product.getCategoryId() != request.categoryId() || product.getStatus() != request.expectedStatus()) {
+            throw ProductBusinessException.staleStatus();
+        }
+        if (product.getStatus() == request.status()) return;
+        if (request.status() == ProductStatus.PUBLISHED) {
+            composition.validateStored(id, request.categoryId());
+            redirects.prepareProductCanonical(product.getSlug(), true, product.getEnglishStatus() == EnglishStatus.CONFIRMED);
+        }
+        mapper.update(null, new LambdaUpdateWrapper<Product>().eq(Product::getId, id)
+                .isNull(Product::getDeletedAt).set(Product::getStatus, request.status()));
+    }
+
+    @Transactional(readOnly = true)
+    public ContentPage<AdminProductRow> getAdminPage(int page, int pageSize, Long categoryId,
+                                                     ProductStatus status, String keyword) {
+        String term = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        if (page < 1 || pageSize < 1 || pageSize > 100 || (categoryId != null && categoryId < 1)
+                || (term != null && term.length() > 200)) throw ProductQueryException.invalidFilter();
+        long offset = (long) (page - 1) * pageSize;
+        List<AdminProductRow> rows = mapper.selectAdminPage(categoryId, status, term, pageSize, offset);
+        return ContentPage.from(rows, page, pageSize, () -> mapper.countAdminMatches(categoryId, status, term));
+    }
+
+    @Transactional(readOnly = true)
+    public ProductCounts getAdminCounts() {
+        return mapper.selectLiveCounts();
+    }
+
+    @Transactional(readOnly = true)
+    public List<AdminProductOption> getAdminOptions() {
+        return mapper.selectAdminOptions();
     }
 
     @Transactional(readOnly = true)
