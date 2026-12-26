@@ -19,7 +19,12 @@ public class CaseStudyService {
     public CaseStudyService(CaseStudyRepository repository,UrlRedirectService redirects) { this.repository=repository;this.redirects=redirects; }
     @Transactional(readOnly=true)
     public ContentPage<?> list(boolean pub,boolean en,int page,int size) {
+        return list(pub, en, page, size, false);
+    }
+    @Transactional(readOnly=true)
+    public ContentPage<?> list(boolean pub, boolean en, int page, int size, boolean compact) {
         if(page<1||size<1||size>100) throw invalid("Invalid pagination");
+        if (compact) return repository.summaries(pub, en, page, size);
         var rows=repository.list(pub,en,page,size);
         List<?> items = pub ? repository.publicViews(rows, en) : repository.adminViews(rows);
         return ContentPage.from(items, page, size, () -> repository.count(pub, en));

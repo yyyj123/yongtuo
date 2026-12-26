@@ -2,6 +2,8 @@ package com.yongtuo.site.casestudy;
 
 import static com.yongtuo.site.content.RichTextSanitizer.clean;
 import com.yongtuo.site.content.PublicationPolicy;
+import com.yongtuo.site.content.ContentListing;
+import com.yongtuo.site.content.ContentPage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -32,6 +34,9 @@ class CaseStudyRepository {
     List<CaseStudy> list(boolean pub,boolean en,int page,int size) {
         return jdbc.query("SELECT * FROM case_study WHERE "+(pub?PublicationPolicy.publicPredicate(en):"deleted_at IS NULL")
                 +" ORDER BY sort_order,id DESC LIMIT ? OFFSET ?",ROW,size,(long)(page-1)*size);
+    }
+    ContentPage<?> summaries(boolean published, boolean en, int page, int size) {
+        return ContentListing.cases(jdbc, published, en, page, size);
     }
     long count(boolean pub,boolean en) {
         return jdbc.queryForObject("SELECT COUNT(*) FROM case_study WHERE "+(pub?PublicationPolicy.publicPredicate(en):"deleted_at IS NULL"),Long.class);

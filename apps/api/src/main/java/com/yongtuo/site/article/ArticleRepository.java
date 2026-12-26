@@ -2,6 +2,8 @@ package com.yongtuo.site.article;
 
 import static com.yongtuo.site.content.RichTextSanitizer.clean;
 import com.yongtuo.site.content.PublicationPolicy;
+import com.yongtuo.site.content.ContentListing;
+import com.yongtuo.site.content.ContentPage;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.jdbc.core.DataClassRowMapper;
@@ -13,6 +15,10 @@ class ArticleRepository {
     private final JdbcTemplate jdbc;
     private static final DataClassRowMapper<Article> ROW = new DataClassRowMapper<>(Article.class);
     ArticleRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+
+    ContentPage<?> summaries(boolean published, boolean en, int page, int size, String category) {
+        return ContentListing.articles(jdbc, published, en, page, size, category);
+    }
 
     void lockWrites() { jdbc.queryForList("SELECT id FROM article_category ORDER BY id FOR UPDATE", Long.class); }
     Optional<Article> find(long id) {
@@ -70,7 +76,6 @@ class ArticleRepository {
     }
     void delete(long id) { jdbc.update("UPDATE article SET deleted_at=CURRENT_TIMESTAMP,is_featured=0 WHERE id=?", id); }
     private static String predicate(boolean en) {
-        return PublicationPolicy.publicPredicate(en)
-                + " AND category_id IN (SELECT id FROM article_category WHERE status='ACTIVE')";
+        return PublicationPolicy.articlePredicate(en);
     }
 }

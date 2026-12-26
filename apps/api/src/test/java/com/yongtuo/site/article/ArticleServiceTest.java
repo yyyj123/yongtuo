@@ -41,6 +41,17 @@ class ArticleServiceTest {
         mvc.perform(get("/api/v1/public/articles").param("category", "nonexistent")).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
         String slug = jdbc.queryForObject("SELECT slug FROM article_category WHERE id=?", String.class, category);
         mvc.perform(get("/api/v1/public/articles").param("category", slug)).andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(1));
+        mvc.perform(get("/api/v1/public/articles").param("view","card").param("category",slug).param("pageSize","1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].slug").value("synthetic-filter"))
+                .andExpect(jsonPath("$.data.items[0].content").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/public/articles").param("view","card").param("category","other"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(0));
+        mvc.perform(get("/api/v1/admin/articles").with(user("admin")).param("view","row"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.items[0].titleZh").isNotEmpty())
+                .andExpect(jsonPath("$.data.items[0].contentZh").doesNotHaveJsonPath());
     }
     @Test void visibilityMatrixNeverExposesDraftEnglishOrOfflineContent() throws Exception {
         int sequence = 0;
@@ -65,6 +76,10 @@ class ArticleServiceTest {
                 }
             }
         }
+        mvc.perform(get("/api/v1/public/articles").param("view","card").header("Accept-Language","en"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.items[0].title").value("Synthetic English"))
+                .andExpect(jsonPath("$.data.items[0].titleZh").doesNotHaveJsonPath());
         mvc.perform(get("/api/v1/public/articles").header("Accept-Language", "en"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.total").value(2));
         mvc.perform(get("/api/v1/public/articles").header("Accept-Language", "zh-CN"))

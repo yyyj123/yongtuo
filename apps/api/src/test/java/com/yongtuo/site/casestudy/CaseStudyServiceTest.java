@@ -108,6 +108,33 @@ class CaseStudyServiceTest {
         return jdbc.queryForObject("SHOW SESSION STATUS LIKE 'Com_select'", (rs, row) -> rs.getLong(2));
     }
 
+    @Test @Transactional
+    void compactCaseViewsUseTheSameOrderAndSkipRichTextAndRelations() throws Exception {
+        for (var slug : new String[]{"first-case", "last-case"}) {
+            mvc.perform(post("/api/v1/admin/cases").with(user("admin")).contentType("application/json")
+                    .content(body(slug, false))).andExpect(status().isOk());
+        }
+        long before = selects();
+        var page = service.list(true, true, 1, 24, true);
+        assertThat(selects() - before).isOne();
+        assertThat(page.total()).isEqualTo(2);
+        mvc.perform(get("/api/v1/admin/cases").param("view","row").with(user("admin")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.items[0].id").isNumber())
+                .andExpect(jsonPath("$.data.items[0].titleZh").value("测试案例"))
+                .andExpect(jsonPath("$.data.items[0].status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.items[0].isFeatured").value(false))
+                .andExpect(jsonPath("$.data.items[0].base").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/public/cases").param("view","card").param("pageSize","1").param("page","2")
+                        .header("Accept-Language","en"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.totalPages").value(2))
+                .andExpect(jsonPath("$.data.items[0].slug").value("first-case"))
+                .andExpect(jsonPath("$.data.items[0].title").value("Synthetic case"))
+                .andExpect(jsonPath("$.data.items[0].products").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.items[0].content").doesNotHaveJsonPath());
+        mvc.perform(get("/api/v1/public/cases").param("view","card").param("pageSize","101"))
+                .andExpect(status().isBadRequest());
+    }
+
     @Test void featuredLimitAndInvalidRelationsAreTransactional() throws Exception {
         for(int i=0;i<4;i++) mvc.perform(post("/api/v1/admin/cases").with(user("admin"))
                 .contentType("application/json").content(body("synthetic-featured-"+i,true))).andExpect(status().isOk());

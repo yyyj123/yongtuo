@@ -50,6 +50,16 @@ for(const channel of ['chrome','msedge']){
   else await page.getByRole('textbox',{name:'中文正文',exact:true}).fill('仅用于自动验收，不代表公司事实。')
   if(kind==='cases'){await page.getByLabel('关联产品（可多选）').selectOption(String(id));await page.getByLabel('关联分类（可多选）').selectOption(String(category.id))}
   await page.getByRole('button',{name:'保存草稿',exact:true}).click();await page.waitForURL(new RegExp('/manage/'+kind+'/[0-9]+$'));await visible('内容已保存。');const contentId=Number(page.url().split('/').pop());const saved=await api('/'+kind+'/'+contentId);assert.equal((saved.base||saved).status,'DRAFT');if(kind==='cases')assert.deepEqual(saved.productIds,[id]);if(kind==='certificates'){assert.equal(saved.isPublic,true);assert.equal(saved.allowDownload,false)}
+  if(kind==='cases'){
+   await go('/cases')
+   const item=page.getByRole('row').filter({hasText:'验收测试 cases '+channel+' '+tag})
+   await item.getByRole('link',{name:'编辑',exact:true}).click()
+   await page.waitForURL('**/cases/'+contentId)
+   await page.locator('select[multiple] option:checked').first().waitFor({state:'attached'})
+   assert.equal(await page.getByLabel('关联产品（可多选）').inputValue(),String(id))
+   assert.equal(await page.getByLabel('关联分类（可多选）').inputValue(),String(category.id))
+   step('case list opens the correct record with its selected products and categories')
+  }
   if(kind==='catalogs'){await page.getByRole('button',{name:'发布内容',exact:true}).click();await dialog('确认发布');await visible('内容已保存。');await page.getByRole('link',{name:'返回产品目录',exact:true}).click();await page.getByRole('row').filter({hasText:'TEST-'+tag}).getByRole('button',{name:'设为主目录',exact:true}).click();await dialog('设为主目录');await visible('· 主目录')}
  }
  step('article, case relations, independent certificate permissions and primary catalog writes')

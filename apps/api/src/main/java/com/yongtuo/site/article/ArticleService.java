@@ -22,17 +22,19 @@ public class ArticleService {
     }
     @Transactional(readOnly=true)
     public ContentPage<?> list(boolean publicOnly, boolean en, int page, int size) {
+        return list(publicOnly, en, page, size, null, false);
+    }
+    @Transactional(readOnly=true)
+    public ContentPage<?> list(boolean publicOnly, boolean en, int page, int size, String category, boolean compact) {
         if (page < 1 || size < 1 || size > 100) throw invalid("Invalid pagination");
+        if (compact) return repository.summaries(publicOnly, en, page, size, category);
+        if (publicOnly && category != null && !category.isBlank()) {
+            var items = repository.publicCategoryList(en, page, size, category).stream().map(a -> PublicArticle.from(a,en)).toList();
+            return ContentPage.from(items, page, size, () -> repository.publicCategoryCount(en, category));
+        }
         var rows = repository.list(publicOnly, en, page, size);
         java.util.List<?> items = publicOnly ? rows.stream().map(a -> PublicArticle.from(a,en)).toList() : rows;
         return ContentPage.from(items, page, size, () -> repository.count(publicOnly, en));
-    }
-    @Transactional(readOnly=true)
-    public ContentPage<?> publicList(boolean en, int page, int size, String category) {
-        if(category == null || category.isBlank()) return list(true, en, page, size);
-        if(page < 1 || size < 1 || size > 100) throw invalid("Invalid pagination");
-        var items = repository.publicCategoryList(en, page, size, category).stream().map(a -> PublicArticle.from(a,en)).toList();
-        return ContentPage.from(items, page, size, () -> repository.publicCategoryCount(en, category));
     }
     public Article get(long id) { return repository.find(id).orElseThrow(ArticleService::missing); }
     public PublicArticle publicDetail(String slug, boolean en) {

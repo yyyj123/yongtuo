@@ -2,7 +2,12 @@
 import {safeUrl} from '../utils/site'
 const props=defineProps<{kind:string;zh:string;en:string}>(),route=useRoute(),{t,link}=useLocale()
 const [{data,error}, articleCategories] = await Promise.all([
-  usePublic<any>(()=>'/public/'+props.kind+'?page='+encodeURIComponent(String(route.query.page||1))+'&pageSize=24'+(route.query.category?'&category='+encodeURIComponent(String(route.query.category)):'')),
+  usePublic<any>(() => {
+    const params = new URLSearchParams({page:String(route.query.page || 1), pageSize:'24'})
+    if (props.kind === 'articles' || props.kind === 'cases') params.set('view', 'card')
+    if (props.kind === 'articles' && route.query.category) params.set('category', String(route.query.category))
+    return '/public/' + props.kind + '?' + params
+  }),
   props.kind === 'articles' ? usePublic<any[]>('/public/article-categories') : null
 ])
 const categories = articleCategories?.data

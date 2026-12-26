@@ -15,4 +15,7 @@ public final class PublicationPolicy {
                 ? "language_mode IN ('EN_ONLY','BILINGUAL') AND english_status='CONFIRMED'"
                 : "language_mode IN ('ZH_ONLY','BILINGUAL')");
     }
+    public static String articlePredicate(boolean english) {
+        return publicPredicate(english) + " AND category_id IN (SELECT id FROM article_category WHERE status='ACTIVE')";
+    }
 }
