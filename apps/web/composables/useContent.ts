@@ -2,14 +2,15 @@ import {cleanPublicImageCopy} from '../utils/public-image-copy'
 export async function useContent(endpoint:()=>string) {
   const config=useRuntimeConfig(),{locale}=useLocale()
   const key=computed(()=>endpoint()+':'+locale.value)
-  const result=await useAsyncData(key,async()=>{
+  const result=await useAsyncData(key,async(_app: unknown, {signal}: {signal: AbortSignal})=>{
     const baseURL=import.meta.server?config.apiInternal:config.public.apiBase
     const path = endpoint()
     async function read(language:string) {
       try {
-        const {data} = await $fetch<any>(path, {baseURL, headers:{'Accept-Language':language}})
+        const {data} = await $fetch<any>(path, {baseURL, headers:{'Accept-Language':language}, signal})
         return path.startsWith('/public/categories/') && !data?.name?.trim() ? null : data
       } catch(error:any) {
+        if(signal.aborted) throw error
         if(error.statusCode===404 || error.response?.status===404) return null
         throw createError({statusCode:503,statusMessage:'Content temporarily unavailable'})
       }
