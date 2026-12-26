@@ -1,8 +1,12 @@
 <script setup lang="ts">
-const searchOpen=ref(false),route=useRoute(),locale=computed(()=>/^\/en(?:\/|$)/.test(route.path)?'en':'zh')
+import {localeOf} from '../utils/locale'
+const searchOpen = ref(false)
+const router = useRouter()
+// A layout spans both pages during navigation. Read the committed URL once per language change.
+const locale = computed(() => localeOf(router.currentRoute.value.path))
 const [{data:site,error},{data:categories,error:categoryError}]=await Promise.all([
-  usePublic('/public/site'),
-  usePublic<any[]>('/public/categories')
+  usePublic('/public/site', () => locale.value),
+  usePublic<any[]>('/public/categories?view=nav', () => locale.value)
 ])
 provide('productCategories', categories)
 const config=useRuntimeConfig()

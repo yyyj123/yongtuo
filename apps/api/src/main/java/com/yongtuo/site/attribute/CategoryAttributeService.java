@@ -50,10 +50,17 @@ public class CategoryAttributeService {
     }
 
     private List<CategoryAttributeDto> getCategoryAttributes(long categoryId, boolean lockDefinitions) {
-        requireActiveCategory(categoryId);
+        if (!lockDefinitions) requireActiveCategory(categoryId);
         LambdaQueryWrapper<AttributeDefinition> activeQuery = new LambdaQueryWrapper<AttributeDefinition>()
                 .eq(AttributeDefinition::getStatus, AttributeStatus.ACTIVE);
-        if (lockDefinitions) activeQuery.orderByAsc(AttributeDefinition::getId).last("FOR UPDATE");
+        if (lockDefinitions) {
+            // Product writes already locked the category. Lock the definitions once, in the same order as binding writes.
+            activeQuery.orderByAsc(AttributeDefinition::getId).last("FOR UPDATE");
+        } else {
+            activeQuery.and(rule -> rule.eq(AttributeDefinition::getIsGlobal, true)
+                    .or().exists("SELECT 1 FROM category_attribute ca WHERE ca.attribute_id = attribute_definition.id "
+                            + "AND ca.category_id = {0}", categoryId));
+        }
         List<AttributeDefinition> active = definitions.selectList(activeQuery);
         List<CategoryAttribute> explicit = bindings.selectList(new LambdaQueryWrapper<CategoryAttribute>()
                 .eq(CategoryAttribute::getCategoryId, categoryId));
@@ -82,9 +89,6 @@ public class CategoryAttributeService {
         } catch (CategoryBusinessException exception) {
             throw AttributeBusinessException.invalidReference();
         }
-        definitions.selectList(new LambdaQueryWrapper<AttributeDefinition>()
-                .eq(AttributeDefinition::getStatus, AttributeStatus.ACTIVE)
-                .orderByAsc(AttributeDefinition::getId).last("FOR UPDATE"));
         return getCategoryAttributes(categoryId, true);
     }
 

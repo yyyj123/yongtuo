@@ -1,11 +1,11 @@
 package com.yongtuo.site.category;
 
 import com.yongtuo.site.common.ApiResponse;
-import java.util.List;
 import java.util.Locale;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -18,7 +18,8 @@ public class PublicCategoryController {
     }
 
     @GetMapping
-    public ApiResponse<List<PublicCategoryDto>> tree(Locale locale) {
+    public ApiResponse<?> tree(Locale locale, @RequestParam(required=false) String view) {
+        if ("nav".equals(view)) return ApiResponse.success(service.navigation(locale));
         return ApiResponse.success(service.getPublicTree(locale));
     }
 

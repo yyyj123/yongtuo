@@ -85,6 +85,28 @@ class CategoryServiceTest {
     }
 
     @Test
+    void navigationAndDetailsPreserveHierarchyAndExcludeChildrenOfHiddenParents() throws Exception {
+        long root = create(null, "一级", "Root", "root", CategoryMode.NORMAL, 1, CategoryStatus.ACTIVE);
+        long child = create(root, "二级", "Child", "child", CategoryMode.NORMAL, 0, CategoryStatus.ACTIVE);
+        create(child, "三级", "Nested", "nested", CategoryMode.NORMAL, 0, CategoryStatus.ACTIVE);
+        long hidden = create(null, "隐藏", "Hidden", "hidden", CategoryMode.NORMAL, 0, CategoryStatus.INACTIVE);
+        create(hidden, "不可见", "Unreachable", "unreachable", CategoryMode.NORMAL, 0, CategoryStatus.ACTIVE);
+        mvc.perform(get("/api/v1/public/categories").param("view", "nav").header("Accept-Language", "en"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].name").value("Root"))
+                .andExpect(jsonPath("$.data[0].description").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data[0].children[0].children[0].name").value("Nested"));
+        assertThat(service.publicCategoryId("child")).isEqualTo(child);
+        var detail = service.getPublicBySlug("CHILD", Locale.CHINESE);
+        assertThat(detail.name()).isEqualTo("二级");
+        assertThat(detail.children()).extracting(PublicCategoryDto::name).containsExactly("三级");
+        mvc.perform(get("/api/v1/public/categories/unreachable")).andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/public/product-filters").param("category","unreachable"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
     void publicSlugDetailUsesRequestedLanguageAndHidesUnavailableRows() {
         create(null, "展示分类", "Showcase category", "showcase", CategoryMode.SHOWCASE, 0, CategoryStatus.ACTIVE);
         create(null, "隐藏分类", "Hidden category", "hidden", CategoryMode.NORMAL, 0, CategoryStatus.INACTIVE);

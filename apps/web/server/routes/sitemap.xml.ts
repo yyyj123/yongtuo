@@ -13,11 +13,16 @@ export default defineCachedEventHandler(async event=>{
     if(home.about?.content||home.site?.company_profile)add('/about')
     if(home.site?.privacy_policy)add('/privacy')
     function categories(items:any[]){for(const item of items){if(!item.name)continue;add('/categories/'+encodeURIComponent(item.slug));categories(item.children||[])}}
-    categories(await read('categories'))
+    categories(await read('categories?view=nav'))
     for(const kind of ['products','cases','articles']){
       let page=1,totalPages=1
-      const view = kind === 'products' ? '&view=card' : ''
-      do {const result=await read(kind+'?page='+page+'&pageSize=100'+view);for(const item of result.items||[])add('/'+kind+'/'+encodeURIComponent(item.slug));totalPages=result.totalPages||0;page++;if(page>10000)throw createError({statusCode:503,statusMessage:'Sitemap size limit exceeded'})}while(page<=totalPages)
+      do {
+        const result = await read(kind+'?page='+page+'&pageSize=100&view=card')
+        for (const item of result.items || []) add('/'+kind+'/'+encodeURIComponent(item.slug))
+        totalPages=result.totalPages||0
+        page++
+        if(page>10000)throw createError({statusCode:503,statusMessage:'Sitemap size limit exceeded'})
+      } while(page<=totalPages)
     }
   }
   setHeader(event,'Content-Type','application/xml; charset=utf-8')

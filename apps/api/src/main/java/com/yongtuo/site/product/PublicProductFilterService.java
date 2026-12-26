@@ -23,7 +23,7 @@ public class PublicProductFilterService {
         boolean en = locale != null && "en".equals(locale.getLanguage());
         var definitions = category == null || category.isBlank()
                 ? attributes.globalFilters()
-                : attributes.getCategoryAttributes(categories.getPublicBySlug(category, locale).id());
+                : attributes.getCategoryAttributes(categories.publicCategoryId(category));
         return ApiResponse.success(definitions.stream().filter(a -> a.isFilterable())
                 .map(a -> new Filter(a.code(), label(en ? a.nameEn() : a.nameZh(), a.code()), a.dataType().name(), a.unit(),
                         a.options().stream().map(o -> new Option(o.valueCode(),

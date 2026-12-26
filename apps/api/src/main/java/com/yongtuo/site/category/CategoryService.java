@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.yongtuo.site.site.UrlRedirectService;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -14,7 +13,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -22,10 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class CategoryService {
-    private static final Comparator<ProductCategory> ORDER = Comparator
-            .comparing(ProductCategory::getSortOrder)
-            .thenComparing(ProductCategory::getId);
-
     private final CategoryMapper mapper;
     private final JdbcTemplate jdbc;
     private final UrlRedirectService redirects;
@@ -38,27 +33,60 @@ public class CategoryService {
 
     @Transactional(readOnly = true)
     public List<PublicCategoryDto> getPublicTree(Locale locale) {
-        List<ProductCategory> categories = mapper.selectList(new LambdaQueryWrapper<ProductCategory>()
-                .eq(ProductCategory::getStatus, CategoryStatus.ACTIVE)
-                .isNull(ProductCategory::getDeletedAt)
-                .orderByAsc(ProductCategory::getSortOrder, ProductCategory::getId));
-        return buildTree(categories, category -> publicDto(category, locale, List.of()));
+        return buildChildren(null, groupByParent(mapper.selectList(publicRows())),
+                (category, children) -> publicDto(category, locale, children));
+    }
+
+    public record NavigationItem(String slug, String name, List<NavigationItem> children) {}
+
+    @Transactional(readOnly = true)
+    public List<NavigationItem> navigation(Locale locale) {
+        boolean en = locale != null && "en".equals(locale.getLanguage());
+        var rows = mapper.selectList(publicRows().select(ProductCategory::getId, ProductCategory::getParentId,
+                ProductCategory::getSlug, ProductCategory::getNameZh, ProductCategory::getNameEn));
+        return buildChildren(null, groupByParent(rows), (row, children) ->
+                new NavigationItem(row.getSlug(), en ? row.getNameEn() : row.getNameZh(), children));
+    }
+
+    @Transactional(readOnly = true)
+    public long publicCategoryId(String slug) {
+        var rows = mapper.selectList(publicRows().select(ProductCategory::getId,
+                ProductCategory::getParentId, ProductCategory::getSlug));
+        return requirePublicRow(rows, slug).getId();
     }
 
     @Transactional(readOnly = true)
     public PublicCategoryDto getPublicBySlug(String slug, Locale locale) {
-        ProductCategory category = mapper.selectOne(new LambdaQueryWrapper<ProductCategory>()
-                .eq(ProductCategory::getSlug, slug)
+        var rows = mapper.selectList(publicRows());
+        ProductCategory category = requirePublicRow(rows, slug);
+        return publicDto(category, locale, buildChildren(category.getId(), groupByParent(rows),
+                (child, children) -> publicDto(child, locale, children)));
+    }
+
+    private static LambdaQueryWrapper<ProductCategory> publicRows() {
+        return new LambdaQueryWrapper<ProductCategory>()
                 .eq(ProductCategory::getStatus, CategoryStatus.ACTIVE)
-                .isNull(ProductCategory::getDeletedAt));
-        if (category == null) throw CategoryBusinessException.notFound();
-        return find(getPublicTree(locale), category.getId());
+                .isNull(ProductCategory::getDeletedAt)
+                .orderByAsc(ProductCategory::getSortOrder, ProductCategory::getId);
+    }
+
+    // A child of a disabled or removed parent is absent from the public tree, even if the child is active.
+    private static ProductCategory requirePublicRow(List<ProductCategory> rows, String slug) {
+        ProductCategory match = rows.stream().filter(row -> row.getSlug().equalsIgnoreCase(slug))
+                .findFirst().orElseThrow(CategoryBusinessException::notFound);
+        if (match.getParentId() == null) return match;
+        Map<Long, Long> parents = parentMap(rows);
+        Set<Long> seen = new HashSet<>();
+        for (Long id = match.getParentId(); id != null; id = parents.get(id)) {
+            if (!parents.containsKey(id) || !seen.add(id)) throw CategoryBusinessException.notFound();
+        }
+        return match;
     }
 
     @Transactional(readOnly = true)
     public List<AdminCategoryDto> getAdminTree() {
         List<ProductCategory> categories = allActiveRecords();
-        return buildTree(categories, category -> adminDto(category, List.of()));
+        return buildChildren(null, groupByParent(categories), CategoryService::adminDto);
     }
 
     @Transactional
@@ -261,47 +289,21 @@ public class CategoryService {
                 category.getSeoDescriptionEn(), children);
     }
 
-    private static <T> List<T> buildTree(List<ProductCategory> categories,
-                                          Function<ProductCategory, T> flatMapper) {
+    // Both queries already sort by sort_order and id. Preserve that order within each sibling list.
+    private static Map<Long, List<ProductCategory>> groupByParent(List<ProductCategory> rows) {
         Map<Long, List<ProductCategory>> children = new HashMap<>();
-        for (ProductCategory category : categories) {
-            children.computeIfAbsent(category.getParentId(), ignored -> new ArrayList<>()).add(category);
+        for (ProductCategory row : rows) {
+            children.computeIfAbsent(row.getParentId(), ignored -> new ArrayList<>()).add(row);
         }
-        children.values().forEach(list -> list.sort(ORDER));
-        return buildChildren(null, children, flatMapper);
+        return children;
     }
 
-    @SuppressWarnings("unchecked")
     private static <T> List<T> buildChildren(Long parentId, Map<Long, List<ProductCategory>> grouped,
-                                              Function<ProductCategory, T> flatMapper) {
+                                              BiFunction<ProductCategory, List<T>, T> toNode) {
         List<T> result = new ArrayList<>();
         for (ProductCategory category : grouped.getOrDefault(parentId, List.of())) {
-            List<T> nested = buildChildren(category.getId(), grouped, flatMapper);
-            T flat = flatMapper.apply(category);
-            if (flat instanceof PublicCategoryDto dto) {
-                flat = (T) new PublicCategoryDto(dto.id(), dto.slug(), dto.name(), dto.coverImage(),
-                        dto.description(), dto.mode(), dto.showOnHome(), dto.seoTitle(), dto.seoDescription(),
-                        (List<PublicCategoryDto>) nested);
-            } else if (flat instanceof AdminCategoryDto dto) {
-                flat = (T) new AdminCategoryDto(dto.id(), dto.parentId(), dto.nameZh(), dto.nameEn(),
-                        dto.slug(), dto.coverImage(), dto.descriptionZh(), dto.descriptionEn(), dto.categoryMode(),
-                        dto.sortOrder(), dto.status(), dto.showOnHome(), dto.seoTitleZh(), dto.seoTitleEn(),
-                        dto.seoDescriptionZh(), dto.seoDescriptionEn(), (List<AdminCategoryDto>) nested);
-            }
-            result.add(flat);
+            result.add(toNode.apply(category, buildChildren(category.getId(), grouped, toNode)));
         }
         return List.copyOf(result);
-    }
-
-    private static PublicCategoryDto find(List<PublicCategoryDto> categories, long id) {
-        for (PublicCategoryDto category : categories) {
-            if (category.id() == id) return category;
-            try {
-                return find(category.children(), id);
-            } catch (CategoryBusinessException ignored) {
-                // Continue with the next branch.
-            }
-        }
-        throw CategoryBusinessException.notFound();
     }
 }

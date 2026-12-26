@@ -38,7 +38,7 @@
 
 ### Categories
 
-- `GET /public/categories`
+- `GET /public/categories` 可传 `view=nav`，导航树每个节点仅含 `slug`、当前语言的 `name` 和 `children`，与默认树的顺序和可见性一致。
 - `GET /public/categories/{slug}`
 
 ### Products
@@ -89,6 +89,8 @@ Query：
 - `GET /public/catalogs`
 - `GET /public/contact`
 - `GET /public/site`
+
+官网的文章和案例列表可传 `view=card`，只读取 `id`、`slug`、`title`、`coverImage`、`summary`。后台的文章和案例列表可传 `view=row`，返回扁平的 `id`、`titleZh`、`titleEn`、`status`、`englishStatus`、`isFeatured`。两种模式保留原有分类、语言可见性、排序与分页规则。不传 `view` 的请求保留原有结构。
 
 ### Language
 
